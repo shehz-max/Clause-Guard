@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { LayoutDashboard, Upload, Settings, Menu } from "lucide-react";
+import { LayoutDashboard, Upload, Settings, LogOut } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
+import { useAuth } from "@/components/providers/auth-provider";
 
 const links = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -13,15 +14,16 @@ const links = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { signOut } = useAuth();
 
   return (
-    <div className="w-64 h-screen bg-white border-r border-[#E2E8F0] flex flex-col shrink-0 hidden md:flex">
-      <div className="p-6 border-b border-[#F1F5F9]">
+    <div className="w-64 h-screen bg-white border-r border-[#e2e8f0] flex flex-col shrink-0 hidden md:flex">
+      <div className="p-6 border-b border-[#f1f5f9]">
         <Logo variant="full" size="md" />
       </div>
 
       <nav className="flex-1 p-4 space-y-1">
-        <p className="text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider mb-4 px-3">Menu</p>
+        <p className="text-[11px] font-bold text-[#94a3b8] uppercase tracking-wider mb-4 px-3">Menu</p>
         {links.map((link) => {
           const active = pathname === link.href || pathname.startsWith(link.href + '/');
           return (
@@ -29,12 +31,12 @@ export function Sidebar() {
               {active && (
                 <motion.div
                   layoutId="sidebar-active"
-                  className="absolute inset-0 bg-[#CCFBF1] rounded-lg"
+                  className="absolute inset-0 bg-[#ccfbf1] rounded-xl"
                   transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 />
               )}
-              <div className={`relative flex items-center px-3 py-3 rounded-lg text-sm transition-colors ${active ? "text-[#0F766E] font-semibold" : "text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F8FAFC]"}`}>
-                <link.icon className={`w-4 h-4 mr-3 ${active ? "text-[#0F766E]" : "text-[#94A3B8]"}`} />
+              <div className={`relative flex items-center px-3 py-3 rounded-xl text-sm transition-colors ${active ? "text-[#0d9488] font-semibold" : "text-[#64748b] hover:text-[#1e293b] hover:bg-[#f8fafc]"}`}>
+                <link.icon className={`w-5 h-5 mr-3 ${active ? "text-[#0d9488]" : "text-[#94a3b8]"}`} />
                 {link.name}
               </div>
             </Link>
@@ -42,18 +44,25 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="p-4 border-t border-[#F1F5F9]">
+      <div className="p-4 border-t border-[#f1f5f9] space-y-1">
         <Link 
           href="/settings"
-          className={`flex items-center px-3 py-3 text-sm rounded-lg transition-colors ${
+          className={`flex items-center px-3 py-3 text-sm rounded-xl transition-colors ${
             pathname === "/settings" 
-              ? "bg-[#CCFBF1] text-[#0F766E] font-semibold" 
-              : "text-[#64748B] hover:text-[#1E3A5F] hover:bg-[#F8FAFC]"
+              ? "bg-[#ccfbf1] text-[#0d9488] font-semibold" 
+              : "text-[#64748b] hover:text-[#1e293b] hover:bg-[#f8fafc]"
           }`}
         >
-          <Settings className={`w-4 h-4 mr-3 ${pathname === "/settings" ? "text-[#0F766E]" : "text-[#94A3B8]"}`} />
+          <Settings className={`w-5 h-5 mr-3 ${pathname === "/settings" ? "text-[#0d9488]" : "text-[#94a3b8]"}`} />
           Settings
         </Link>
+        <button 
+          onClick={() => signOut()}
+          className="w-full flex items-center px-3 py-3 text-sm rounded-xl transition-colors text-[#64748b] hover:text-[#dc2626] hover:bg-red-50"
+        >
+          <LogOut className="w-5 h-5 mr-3 text-[#94a3b8]" />
+          Sign Out
+        </button>
       </div>
     </div>
   );
