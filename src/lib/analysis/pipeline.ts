@@ -1,19 +1,23 @@
 import { createClient } from '../supabase/server';
-import { summarizeContract } from './summarizer';
-import { detectRisks } from './risk-detector';
-import { analyzeClauses } from './clause-analyzer';
-import { compareWithBestPractices } from './comparator';
+import { summarizeContract, getOverallSummaryConfidence } from './summarizer';
+import { detectRisks, getOverallRiskConfidence } from './risk-detector';
+import { analyzeClauses, getOverallClauseConfidence } from './clause-analyzer';
+import { compareWithBestPractices, calculateBenchmarkScore } from './comparator';
 import { calculateRiskScore } from './scorer';
 import { extractKeyDates } from './deadline-extractor';
 
-interface AnalysisResult {
+export interface AnalysisResult {
   summary: string;
+  summary_confidence: number;
   risks: any[];
   clause_analyses: any[];
+  clause_confidence: number;
   best_practice_comparisons: any[];
+  benchmark_score: number;
   key_dates: any[];
   score: number;
   risk_level: string;
+  overall_confidence: number; // Aggregated confidence across all analysis
 }
 
 async function retryOperation<T>(
@@ -36,6 +40,30 @@ async function retryOperation<T>(
   }
   
   throw lastError;
+}
+
+// Calculate overall confidence across all analysis components
+function calculateOverallConfidence(result: Partial<AnalysisResult>): number {
+  const weights = {
+    summary: 0.25,
+    risks: 0.35,
+    clauses: 0.20,
+    benchmark: 0.20
+  };
+  
+  const summaryConf = result.summary_confidence || 0;
+  const riskConf = getOverallRiskConfidence(result.risks || []);
+  const clauseConf = getOverallClauseConfidence(result.clause_analyses || []);
+  const benchmarkConf = calculateBenchmarkScore(result.best_practice_comparisons || []);
+  
+  const weightedSum = 
+    (summaryConf * weights.summary) +
+    (riskConf * weights.risks) +
+    (clauseConf * weights.clauses) +
+    (benchmarkConf * weights.benchmark);
+  
+  // Round to nearest 5 for cleaner display
+  return Math.round(weightedSum / 5) * 5;
 }
 
 export async function runAnalysisPipeline(documentId: string): Promise<any> {
@@ -73,11 +101,14 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
     console.log(`[Analysis] Found ${chunks.length} chunks for document ${documentId}`);
 
     // 3. Run analysis tasks with retry logic
-    let analysisResult: AnalysisResult;
+    let analysisResult: Partial<AnalysisResult> = {};
     
     try {
-      const [summary, risks, clause_analyses, best_practice_comparisons, key_dates] = await Promise.all([
-        retryOperation(() => summarizeContract(doc.raw_text)),
+      // Run summary first to get confidence
+      const summaryResult = await retryOperation(() => summarizeContract(doc.raw_text));
+      
+      // Run all other analyses in parallel
+      const [risks, clause_analyses, best_practice_comparisons, key_dates] = await Promise.all([
         retryOperation(() => detectRisks(chunks)),
         retryOperation(() => analyzeClauses(chunks)),
         retryOperation(() => compareWithBestPractices(chunks)),
@@ -87,10 +118,13 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
       const { score, risk_level } = calculateRiskScore(risks);
       
       analysisResult = {
-        summary,
+        summary: summaryResult.summary,
+        summary_confidence: summaryResult.confidence,
         risks,
         clause_analyses,
+        clause_confidence: getOverallClauseConfidence(clause_analyses),
         best_practice_comparisons,
+        benchmark_score: calculateBenchmarkScore(best_practice_comparisons),
         key_dates,
         score,
         risk_level,
@@ -99,19 +133,25 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
     } catch (analysisError: any) {
       console.error('[Analysis] One or more analysis tasks failed:', analysisError.message);
       // If analysis tasks fail, we still want to save what we can
-      // Use default values for failed tasks
       analysisResult = {
         summary: analysisError.message.includes('summary') ? 'Analysis incomplete' : doc.raw_text.substring(0, 500) + '...',
+        summary_confidence: 0,
         risks: [],
         clause_analyses: [],
+        clause_confidence: 0,
         best_practice_comparisons: [],
+        benchmark_score: 0,
         key_dates: [],
         score: 50,
         risk_level: 'Medium',
       };
     }
 
-    // 4. Save analysis to database
+    // 4. Calculate overall confidence
+    const overallConfidence = calculateOverallConfidence(analysisResult);
+    analysisResult.overall_confidence = overallConfidence;
+
+    // 5. Save analysis to database
     const { data: analysis, error: insertErr } = await (supabase.from('analyses') as any)
       .insert({
         document_id: documentId,
@@ -125,6 +165,10 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
         metadata: { 
           completed_at: new Date().toISOString(),
           chunks_analyzed: chunks.length,
+          summary_confidence: analysisResult.summary_confidence,
+          overall_confidence: overallConfidence,
+          benchmark_score: analysisResult.benchmark_score,
+          clause_confidence: analysisResult.clause_confidence,
         }
       })
       .select()
@@ -134,7 +178,7 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
       throw new Error(`Failed to save analysis: ${insertErr.message}`);
     }
 
-    // 5. Update document status to analyzed
+    // 6. Update document status to analyzed
     await (supabase.from('documents') as any)
       .update({ 
         status: 'analyzed',
@@ -142,7 +186,7 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
       })
       .eq('id', documentId);
 
-    console.log(`[Analysis] Completed successfully for document ${documentId}. Score: ${analysisResult.score}`);
+    console.log(`[Analysis] Completed successfully for document ${documentId}. Score: ${analysisResult.score}, Confidence: ${overallConfidence}%`);
     
     return analysis;
 
