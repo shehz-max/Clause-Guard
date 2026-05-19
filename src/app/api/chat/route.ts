@@ -1,5 +1,5 @@
 import { streamText } from 'ai';
-import { models } from '../../../lib/groq';
+import { createGroq } from '@ai-sdk/groq';
 import { processRagQuery } from '../../../lib/rag/retriever';
 import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
@@ -8,7 +8,16 @@ import { createAdminClient } from '@/lib/supabase/server';
 // Allow streaming responses up to 60 seconds (quality model needs more time)
 export const maxDuration = 60;
 
+// Create a fresh Groq instance for this request
+function getGroqClient() {
+  return createGroq({
+    apiKey: process.env.GROQ_API_KEY,
+  });
+}
+
 export async function POST(req: Request) {
+  const startTime = Date.now();
+  
   try {
     // Rate limiting
     const ip = getClientIP(req)
@@ -46,21 +55,36 @@ export async function POST(req: Request) {
         document_id: documentId,
         role: 'user',
         content: userMessage.content,
-      });
+      }).catch(err => console.error('Failed to save user message:', err));
     }
 
     const latestMessage = messages[messages.length - 1];
     const userQuery = latestMessage.content;
 
-    console.log(`[AI Copilot] Starting processing for Document: ${documentId}`);
+    console.log(`[AI Copilot] Starting - Document: ${documentId}, Query: "${userQuery.substring(0, 50)}..."`);
 
-    // Run RAG pipeline
-    console.log(`[AI Copilot] Generating embeddings and retrieving context...`);
-    const { promptContext, citationMap } = await processRagQuery(userQuery, documentId);
-    console.log(`[AI Copilot] Context retrieved successfully (${Object.keys(citationMap).length} citations found).`);
+    // Run RAG pipeline with timeout
+    console.log(`[AI Copilot] Step 1: Running RAG context retrieval...`);
+    let promptContext = '';
+    let citationMap: Record<string, any> = {};
+    
+    try {
+      const ragResult = await Promise.race([
+        processRagQuery(userQuery, documentId),
+        new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error('RAG timeout (30s)')), 30000)
+        )
+      ]);
+      
+      promptContext = ragResult.promptContext;
+      citationMap = ragResult.citationMap;
+      console.log(`[AI Copilot] Step 1 complete - ${Object.keys(citationMap).length} citations`);
+    } catch (ragError: any) {
+      console.error('[AI Copilot] RAG pipeline error:', ragError.message);
+      promptContext = 'Context retrieval failed. Please answer based on general knowledge.';
+    }
 
-    // Provide detailed instructions to the model on how to use citations
-    console.log(`[AI Copilot] Initiating stream with preferred model...`);
+    // Build system prompt
     const systemPrompt = `You are ClauseGuard Copilot, an elite AI legal analyst with deep expertise in contract law, risk assessment, and legal negotiation strategy.
 
 Your primary goal is to answer the user's questions about their contract accurately and precisely.
@@ -78,27 +102,33 @@ CONTEXT:
 ${promptContext}
 `;
 
-    // Create a response stream that also saves the assistant's message
+    // Create Groq model
+    const groq = getGroqClient();
+    const model = groq('llama-3.3-70b-versatile');
+
+    console.log(`[AI Copilot] Step 2: Starting LLM stream...`);
+    
+    // Stream response
     const result = streamText({
-      model: models.quality,
+      model: model,
       system: systemPrompt,
       messages: messages,
     });
 
-    // Return streaming response
-    // Note: In a full implementation, we'd use a TransformStream to capture the response
-    // and save it to the database. For simplicity, we return the stream directly.
+    console.log(`[AI Copilot] Step 3: Streaming response (${Date.now() - startTime}ms elapsed)`);
+    
     return result.toDataStreamResponse();
 
   } catch (error: any) {
     console.error('--- Chat API Error Log ---');
     console.error('Error Message:', error.message);
     console.error('Stack Trace:', error.stack);
+    console.error('Duration:', Date.now() - startTime, 'ms');
     console.error('---------------------------');
     
-    // Return a readable error object
+    // Return error as JSON (not streaming)
     return NextResponse.json({ 
-      error: 'The AI Copilot is temporarily over-capacity. Please try again in 30 seconds.',
+      error: 'The AI Copilot is temporarily over-capacity. Please try again.',
       details: error.message 
     }, { status: 500 });
   }
