@@ -14,16 +14,16 @@ export interface IdentifiedRisk {
 function calculateRiskConfidence(severity: string, hasRecommendation: boolean): number {
   // Base confidence by severity
   const severityScores = {
-    high: 85,
-    medium: 70,
-    low: 60
+    high: 88,
+    medium: 75,
+    low: 65
   };
   
-  let baseScore = severityScores[severity as keyof typeof severityScores] || 65;
+  let baseScore = severityScores[severity as keyof typeof severityScores] || 70;
   
   // Boost for having clear recommendation
   if (hasRecommendation) {
-    baseScore += 10;
+    baseScore += 8;
   }
   
   // Cap at 99 (never 100 to maintain honesty)
@@ -32,12 +32,12 @@ function calculateRiskConfidence(severity: string, hasRecommendation: boolean): 
 
 function generateRiskReasoning(risk: any): string {
   const severityContext = {
-    high: "This clause poses significant legal or financial exposure",
-    medium: "This clause contains terms that may need negotiation",
-    low: "This clause has minor concerns worth noting"
+    high: "This clause poses significant legal or financial exposure that requires immediate attention",
+    medium: "This clause contains terms that may need negotiation before agreement",
+    low: "This clause has minor concerns worth noting for future reference"
   };
   
-  return severityContext[risk.severity as keyof typeof severityContext] || "Standard risk assessment";
+  return severityContext[risk.severity as keyof typeof severityContext] || "Standard risk assessment completed";
 }
 
 function categorizeRiskType(content: string): string {
@@ -65,7 +65,7 @@ Review the following contract chunks. Identify any clauses that pose a significa
 
 For each risk, provide:
 1. severity: "low", "medium", or "high"
-2. title: Short descriptive name of the risk
+2. title: Short descriptive name of the risk (e.g., "Unlimited Indemnification", "Auto-renewal Without Notice")
 3. description: Explanation of why this is risky (1-2 sentences)
 4. recommendation: Specific action to take (be actionable and precise)
 5. confidence: A number from 0-100 indicating your confidence (higher for clearer risks, lower for edge cases)
@@ -74,7 +74,15 @@ For each risk, provide:
 
 Respond as a JSON array. If no risks exist, output []. Do not output markdown code blocks.
 Higher confidence (85-99) for: unlimited liability, auto-renewal without notice, missing cure periods, uncapped indemnification.
-Lower confidence (60-75) for: vague language, interpretive risks, minor deviations from standard.
+Lower confidence (60-80) for: vague language, interpretive risks, minor deviations from standard.
+
+Focus on risks that:
+- Expose one party to unlimited liability
+- Allow one-sided termination without consequence
+- Remove standard protections (cure periods, notice)
+- Automatically renew on unfavorable terms
+- Transfer IP without compensation
+- Create privacy/compliance risks
 
 CONTRACT CHUNKS:
 ${chunksContext}

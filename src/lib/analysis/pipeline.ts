@@ -3,6 +3,7 @@ import { summarizeContract, getOverallSummaryConfidence } from './summarizer';
 import { detectRisks, getOverallRiskConfidence } from './risk-detector';
 import { analyzeClauses, getOverallClauseConfidence } from './clause-analyzer';
 import { compareWithBestPractices, calculateBenchmarkScore } from './comparator';
+import { generateNegotiationLanguage } from './negotiation-generator';
 import { calculateRiskScore } from './scorer';
 import { extractKeyDates } from './deadline-extractor';
 
@@ -10,6 +11,7 @@ export interface AnalysisResult {
   summary: string;
   summary_confidence: number;
   risks: any[];
+  risks_with_negotiation?: any[]; // Risks with generated negotiation language
   clause_analyses: any[];
   clause_confidence: number;
   best_practice_comparisons: any[];
@@ -17,7 +19,7 @@ export interface AnalysisResult {
   key_dates: any[];
   score: number;
   risk_level: string;
-  overall_confidence: number; // Aggregated confidence across all analysis
+  overall_confidence: number;
 }
 
 async function retryOperation<T>(
@@ -42,7 +44,6 @@ async function retryOperation<T>(
   throw lastError;
 }
 
-// Calculate overall confidence across all analysis components
 function calculateOverallConfidence(result: Partial<AnalysisResult>): number {
   const weights = {
     summary: 0.25,
@@ -62,7 +63,6 @@ function calculateOverallConfidence(result: Partial<AnalysisResult>): number {
     (clauseConf * weights.clauses) +
     (benchmarkConf * weights.benchmark);
   
-  // Round to nearest 5 for cleaner display
   return Math.round(weightedSum / 5) * 5;
 }
 
@@ -100,14 +100,14 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
 
     console.log(`[Analysis] Found ${chunks.length} chunks for document ${documentId}`);
 
-    // 3. Run analysis tasks with retry logic
+    // 3. Run analysis tasks
     let analysisResult: Partial<AnalysisResult> = {};
     
     try {
-      // Run summary first to get confidence
+      // Run summary first
       const summaryResult = await retryOperation(() => summarizeContract(doc.raw_text));
       
-      // Run all other analyses in parallel
+      // Run core analyses in parallel
       const [risks, clause_analyses, best_practice_comparisons, key_dates] = await Promise.all([
         retryOperation(() => detectRisks(chunks)),
         retryOperation(() => analyzeClauses(chunks)),
@@ -115,12 +115,26 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
         retryOperation(() => extractKeyDates(chunks)),
       ]);
       
+      // Generate negotiation language for risks
+      let risksWithNegotiation = risks;
+      if (risks.length > 0) {
+        console.log(`[Analysis] Generating negotiation language for ${risks.length} risks...`);
+        try {
+          risksWithNegotiation = await generateNegotiationLanguage(risks, chunks);
+          console.log(`[Analysis] Negotiation language generated successfully`);
+        } catch (negErr) {
+          console.error('[Analysis] Failed to generate negotiation language:', negErr);
+          risksWithNegotiation = risks; // Fall back to risks without negotiation
+        }
+      }
+      
       const { score, risk_level } = calculateRiskScore(risks);
       
       analysisResult = {
         summary: summaryResult.summary,
         summary_confidence: summaryResult.confidence,
         risks,
+        risks_with_negotiation: risksWithNegotiation,
         clause_analyses,
         clause_confidence: getOverallClauseConfidence(clause_analyses),
         best_practice_comparisons,
@@ -132,11 +146,11 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
       
     } catch (analysisError: any) {
       console.error('[Analysis] One or more analysis tasks failed:', analysisError.message);
-      // If analysis tasks fail, we still want to save what we can
       analysisResult = {
         summary: analysisError.message.includes('summary') ? 'Analysis incomplete' : doc.raw_text.substring(0, 500) + '...',
         summary_confidence: 0,
         risks: [],
+        risks_with_negotiation: [],
         clause_analyses: [],
         clause_confidence: 0,
         best_practice_comparisons: [],
@@ -169,6 +183,7 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
           overall_confidence: overallConfidence,
           benchmark_score: analysisResult.benchmark_score,
           clause_confidence: analysisResult.clause_confidence,
+          has_negotiation_language: (analysisResult.risks_with_negotiation?.length || 0) > 0,
         }
       })
       .select()
@@ -186,14 +201,13 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
       })
       .eq('id', documentId);
 
-    console.log(`[Analysis] Completed successfully for document ${documentId}. Score: ${analysisResult.score}, Confidence: ${overallConfidence}%`);
+    console.log(`[Analysis] Completed for document ${documentId}. Score: ${analysisResult.score}, Confidence: ${overallConfidence}%`);
     
     return analysis;
 
   } catch (error: any) {
     console.error('[Analysis] Pipeline error:', error);
     
-    // Update document status to error
     await (supabase.from('documents') as any)
       .update({ 
         status: 'error', 
