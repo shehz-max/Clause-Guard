@@ -1,25 +1,25 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, useInView } from 'framer-motion';
+import { motion, AnimatePresence, useInView, useScroll, useTransform } from 'framer-motion';
 import Link from 'next/link';
 import {
   Shield, Search, Zap, CheckCircle, FileCheck, ShieldAlert,
   ArrowRight, Sparkles, Lock, FileText, Brain, 
   BarChart3, Clock, Check, Menu, X, Play, Users, Star,
-  TrendingUp, Upload, Layers, AlertTriangle
+  TrendingUp, Upload, Layers, AlertTriangle, Gauge
 } from 'lucide-react';
 import { Logo } from '@/components/ui/logo';
 
 // Animation variants
 const fadeInUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] } }
+  hidden: { opacity: 0, y: 30 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] } }
 };
 
 const staggerContainer = {
   hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.075 } }
+  visible: { opacity: 1, transition: { staggerChildren: 0.08 } }
 };
 
 // Data
@@ -74,7 +74,7 @@ function AnimatedCounter({ target, suffix = "", prefix = "" }: { target: number;
   useEffect(() => {
     if (!isInView) return;
     let start = 0;
-    const duration = 1500;
+    const duration = 2000;
     const increment = target / (duration / 16);
     const timer = setInterval(() => {
       start += increment;
@@ -89,128 +89,277 @@ function AnimatedCounter({ target, suffix = "", prefix = "" }: { target: number;
   }, [isInView, target]);
 
   return (
-    <div ref={ref} className="text-4xl md:text-5xl font-bold text-[#1E3A5F]">
+    <div ref={ref} className="text-5xl md:text-6xl font-extrabold text-[#1E3A5F]">
       {prefix}{count.toLocaleString()}{suffix}
     </div>
   );
 }
 
-// Hero Document Animation Component
+// Enhanced Hero Document Animation with dramatic animations
 function HeroDocumentAnimation() {
   const [phase, setPhase] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ["start end", "end start"]
+  });
+  
+  const rotate = useTransform(scrollYProgress, [0, 1], [0, 5]);
+  const scale = useTransform(scrollYProgress, [0, 0.5, 1], [1, 1.05, 1]);
   
   useEffect(() => {
-    const timer1 = setTimeout(() => setPhase(1), 400);
-    const timer2 = setTimeout(() => setPhase(2), 800);
-    const timer3 = setTimeout(() => setPhase(3), 1200);
-    const timer4 = setTimeout(() => setPhase(4), 1600);
+    // Staged animation sequence
+    const timers = [
+      setTimeout(() => setPhase(1), 300),
+      setTimeout(() => setPhase(2), 700),
+      setTimeout(() => setPhase(3), 1100),
+      setTimeout(() => setPhase(4), 1500),
+      setTimeout(() => setPhase(5), 1900),
+    ];
     
-    return () => {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-      clearTimeout(timer3);
-      clearTimeout(timer4);
-    };
+    return () => timers.forEach(clearTimeout);
   }, []);
 
   return (
-    <div className="relative w-full max-w-md mx-auto">
-      {/* Document Card */}
+    <motion.div 
+      ref={containerRef}
+      style={{ rotate, scale }}
+      className="relative w-full max-w-lg mx-auto py-12"
+    >
+      {/* Glow Effect Behind */}
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.8 }}
+        animate={{ opacity: phase >= 1 ? 0.5 : 0, scale: 1 }}
+        transition={{ duration: 1 }}
+        className="absolute inset-0 bg-gradient-to-br from-emerald-400/30 via-teal-400/20 to-cyan-400/10 rounded-full blur-3xl -z-10"
+      />
+      
+      {/* Floating Particles */}
+      {[...Array(6)].map((_, i) => (
+        <motion.div
+          key={i}
+          initial={{ opacity: 0, scale: 0 }}
+          animate={{ 
+            opacity: phase >= 2 ? [0, 0.6, 0] : 0, 
+            scale: 1,
+            y: [0, -30, -60],
+            x: [0, (i % 2 === 0 ? 10 : -10), (i % 2 === 0 ? 20 : -20)]
+          }}
+          transition={{ 
+            duration: 3, 
+            delay: i * 0.3,
+            repeat: Infinity,
+            repeatDelay: 2
+          }}
+          className={`absolute w-2 h-2 bg-emerald-400 rounded-full ${
+            i === 0 ? '-top-4 left-1/4' :
+            i === 1 ? 'top-1/4 -right-4' :
+            i === 2 ? '-right-8 top-1/2' :
+            i === 3 ? '-bottom-4 right-1/4' :
+            i === 4 ? '-bottom-8 left-1/2' :
+            'bottom-0 -left-4'
+          }`}
+        />
+      ))}
+
+      {/* Main Document Card */}
       <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.95 }}
-        animate={{ opacity: phase >= 1 ? 1 : 0, y: phase >= 1 ? 0 : 20, scale: phase >= 1 ? 1 : 0.95 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-white rounded-2xl shadow-lg border border-[#E2E8F0] p-6 relative overflow-hidden"
+        initial={{ opacity: 0, y: 40, scale: 0.9, rotateX: 20 }}
+        animate={{ 
+          opacity: phase >= 1 ? 1 : 0, 
+          y: 0, 
+          scale: phase >= 1 ? 1 : 0.9,
+          rotateX: 0
+        }}
+        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-white rounded-3xl shadow-2xl border border-slate-200/50 p-8 relative overflow-hidden"
       >
+        {/* Top gradient bar */}
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
+        
         {/* Document Header */}
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 bg-[#1E3A5F] rounded-lg flex items-center justify-center">
-            <FileText className="w-5 h-5 text-white" />
-          </div>
+        <div className="flex items-center gap-4 mb-6">
+          <motion.div 
+            className="w-12 h-12 bg-gradient-to-br from-[#1E3A5F] to-[#0F766E] rounded-xl flex items-center justify-center shadow-lg"
+            animate={{ 
+              boxShadow: [
+                "0 4px 20px rgba(30,58,95,0.3)",
+                "0 4px 30px rgba(15,118,110,0.5)",
+                "0 4px 20px rgba(30,58,95,0.3)"
+              ]
+            }}
+            transition={{ duration: 2, repeat: Infinity }}
+          >
+            <FileText className="w-6 h-6 text-white" />
+          </motion.div>
           <div>
-            <p className="font-semibold text-[#1E293B]">vendor_contract.pdf</p>
-            <p className="text-xs text-[#64748B]">14 pages · Analyzed</p>
+            <p className="font-bold text-[#1E293B] text-lg">vendor_contract.pdf</p>
+            <p className="text-sm text-[#64748B]">14 pages · Analyzed in 2.3s</p>
           </div>
         </div>
         
         {/* Document Lines */}
-        <div className="space-y-2 mb-4">
-          <div className="h-2 bg-[#F1F5F9] rounded w-full" />
-          <div className="h-2 bg-[#F1F5F9] rounded w-5/6" />
-          <div className="h-2 bg-[#F1F5F9] rounded w-4/5" />
-          <div className="h-2 bg-[#F1F5F9] rounded w-3/4" />
+        <div className="space-y-3 mb-6">
+          {[
+            { w: 'w-full', delay: 0 },
+            { w: 'w-5/6', delay: 0.1 },
+            { w: 'w-4/5', delay: 0.2 },
+            { w: 'w-3/4', delay: 0.3 },
+          ].map((line, i) => (
+            <motion.div
+              key={i}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: phase >= 2 ? 1 : 0 }}
+              transition={{ duration: 0.4, delay: line.delay }}
+              className={`h-3 bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 rounded ${line.w}`}
+              style={{ transformOrigin: 'left' }}
+            />
+          ))}
         </div>
         
         {/* Risk Score Display */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-[#64748B] uppercase tracking-wider">Risk Score</p>
+            <p className="text-xs font-bold text-[#64748B] uppercase tracking-wider mb-1">Risk Score</p>
             <div className="flex items-baseline gap-1">
-              <span className="text-3xl font-bold text-[#E11D48]">34</span>
-              <span className="text-[#64748B]">/100</span>
+              <motion.span 
+                initial={{ opacity: 0, scale: 0.5 }}
+                animate={{ opacity: phase >= 3 ? 1 : 0, scale: phase >= 3 ? 1 : 0.5 }}
+                transition={{ duration: 0.4 }}
+                className="text-4xl font-extrabold text-[#E11D48]"
+              >
+                34
+              </motion.span>
+              <span className="text-[#64748B] text-lg">/100</span>
             </div>
           </div>
-          <div className="px-3 py-1 bg-[#FEE2E2] text-[#E11D48] rounded-full text-xs font-semibold">
-            HIGH RISK
-          </div>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.5, rotate: -10 }}
+            animate={{ opacity: phase >= 3 ? 1 : 0, scale: 1, rotate: 0 }}
+            transition={{ duration: 0.4, type: "spring" }}
+            className="px-4 py-2 bg-gradient-to-r from-red-100 to-rose-100 text-[#E11D48] rounded-full text-sm font-bold shadow-sm"
+          >
+            MEDIUM RISK
+          </motion.div>
         </div>
         
-        {/* Risk Bar */}
-        <div className="mt-3 h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
+        {/* Animated Risk Bar */}
+        <div className="mt-4 h-3 bg-slate-100 rounded-full overflow-hidden">
           <motion.div
             initial={{ width: 0 }}
             animate={{ width: "34%" }}
-            transition={{ duration: 0.8, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="h-full bg-[#E11D48] rounded-full"
-          />
+            transition={{ duration: 0.8, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="h-full bg-gradient-to-r from-red-500 via-rose-500 to-pink-500 rounded-full relative"
+          >
+            {/* Shine effect */}
+            <motion.div
+              animate={{ x: ['-100%', '200%'] }}
+              transition={{ duration: 1.5, delay: 1, repeat: Infinity, repeatDelay: 2 }}
+              className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+            />
+          </motion.div>
         </div>
         
-        {/* Scan Line */}
+        {/* Scanning Line Animation */}
         <motion.div
           initial={{ top: 0, opacity: 0 }}
-          animate={{ top: '100%', opacity: phase >= 2 ? 0.4 : 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
-          className="absolute left-0 right-0 h-0.5 bg-[#0F766E] -translate-y-full"
+          animate={{ 
+            top: '100%', 
+            opacity: phase >= 2 ? [0, 0.6, 0.6, 0] : 0 
+          }}
+          transition={{ duration: 0.8, delay: 0.2 }}
+          className="absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-emerald-500 to-transparent -translate-y-1"
         />
       </motion.div>
       
-      {/* Risk Badges */}
+      {/* Floating Risk Badge - Top Right */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: phase >= 3 ? 1 : 0, scale: phase >= 3 ? 1 : 0.8 }}
-        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-        className="absolute -right-4 top-1/4"
+        initial={{ opacity: 0, x: 30, scale: 0.5 }}
+        animate={{ opacity: phase >= 4 ? 1 : 0, x: 0, scale: 1 }}
+        transition={{ duration: 0.4, delay: 0, type: "spring", stiffness: 200 }}
+        className="absolute -right-6 top-12"
       >
-        <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#E11D48] px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm">
-          <AlertTriangle className="w-3 h-3 inline mr-1" />
+        <motion.div 
+          className="bg-gradient-to-r from-red-100 to-rose-100 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center gap-2"
+          animate={{ y: [0, -5, 0] }}
+          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        >
+          <AlertTriangle className="w-4 h-4" />
           Unlimited Liability
-        </div>
+        </motion.div>
       </motion.div>
       
+      {/* Floating Risk Badge - Top Left */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: phase >= 4 ? 1 : 0, scale: phase >= 4 ? 1 : 0.8 }}
-        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
-        className="absolute -left-4 top-1/2"
+        initial={{ opacity: 0, x: -30, scale: 0.5 }}
+        animate={{ opacity: phase >= 4 ? 1 : 0, x: 0, scale: 1 }}
+        transition={{ duration: 0.4, delay: 0.1, type: "spring", stiffness: 200 }}
+        className="absolute -left-6 top-1/3"
       >
-        <div className="bg-[#FEF3C7] border border-[#FDE68A] text-[#D97706] px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm">
-          <Clock className="w-3 h-3 inline mr-1" />
+        <motion.div 
+          className="bg-gradient-to-r from-amber-100 to-orange-100 border border-amber-200 text-amber-600 px-4 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center gap-2"
+          animate={{ y: [0, -5, 0] }}
+          transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
+        >
+          <Clock className="w-4 h-4" />
           5yr Non-compete
-        </div>
+        </motion.div>
       </motion.div>
       
+      {/* Floating Check Badge - Bottom Right */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: phase >= 4 ? 1 : 0, scale: phase >= 4 ? 1 : 0.8 }}
-        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
-        className="absolute -right-4 bottom-1/4"
+        initial={{ opacity: 0, x: 30, scale: 0.5 }}
+        animate={{ opacity: phase >= 5 ? 1 : 0, x: 0, scale: 1 }}
+        transition={{ duration: 0.4, delay: 0.2, type: "spring", stiffness: 200 }}
+        className="absolute -right-6 bottom-20"
       >
-        <div className="bg-[#D1FAE5] border border-[#A7F3D0] text-[#059669] px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm">
-          <CheckCircle className="w-3 h-3 inline mr-1" />
-          Auto-renewal
-        </div>
+        <motion.div 
+          className="bg-gradient-to-r from-emerald-100 to-teal-100 border border-emerald-200 text-emerald-600 px-4 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center gap-2"
+          animate={{ y: [0, -5, 0] }}
+          transition={{ duration: 3, repeat: Infinity, ease: "easeInOut", delay: 1 }}
+        >
+          <CheckCircle className="w-4 h-4" />
+          Auto-renewal clause
+        </motion.div>
       </motion.div>
-    </div>
+      
+      {/* Floating Score Badge - Bottom Left */}
+      <motion.div
+        initial={{ opacity: 0, x: -30, scale: 0.5 }}
+        animate={{ opacity: phase >= 5 ? 1 : 0, x: 0, scale: 1 }}
+        transition={{ duration: 0.4, delay: 0.3, type: "spring", stiffness: 200 }}
+        className="absolute -left-6 bottom-28"
+      >
+        <motion.div 
+          className="bg-white border border-slate-200 text-slate-700 px-4 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center gap-2"
+          animate={{ y: [0, -4, 0] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 0.8 }}
+        >
+          <Gauge className="w-4 h-4 text-emerald-500" />
+          98% Compliance
+        </motion.div>
+      </motion.div>
+      
+      {/* Connecting Lines (dashed) */}
+      <motion.svg
+        initial={{ opacity: 0 }}
+        animate={{ opacity: phase >= 4 ? 0.3 : 0 }}
+        className="absolute inset-0 w-full h-full pointer-events-none"
+      >
+        <motion.line
+          x1="70%"
+          y1="30%"
+          x2="85%"
+          y2="40%"
+          stroke="#94A3B8"
+          strokeWidth="2"
+          strokeDasharray="4 4"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
+        />
+      </motion.svg>
+    </motion.div>
   );
 }
 
@@ -218,16 +367,20 @@ function HeroDocumentAnimation() {
 function FeatureCard({ feature, index }: { feature: typeof FEATURES[0]; index: number }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 24 }}
+      initial={{ opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: index * 0.075, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.5, delay: index * 0.08 }}
       viewport={{ once: true, margin: "-50px" }}
-      className="group bg-white rounded-xl border border-[#E2E8F0] p-8 hover:border-[#0F766E] hover:shadow-md hover:-translate-y-1 transition-all duration-200"
+      whileHover={{ y: -8, boxShadow: "0 20px 40px -15px rgba(15,118,110,0.15)" }}
+      className="group bg-white rounded-2xl border border-slate-200 p-8 hover:border-emerald-300 transition-all duration-300"
     >
-      <div className="w-12 h-12 bg-[#CCFBF1] rounded-xl flex items-center justify-center mb-6 group-hover:bg-[#0F766E] transition-colors duration-200">
-        <feature.icon className="w-6 h-6 text-[#0F766E] group-hover:text-white transition-colors duration-200" />
-      </div>
-      <h3 className="text-lg font-semibold text-[#1E293B] mb-3">{feature.title}</h3>
+      <motion.div 
+        className="w-14 h-14 bg-gradient-to-br from-emerald-100 to-teal-100 rounded-2xl flex items-center justify-center mb-6 group-hover:from-emerald-500 group-hover:to-teal-500 transition-all duration-300"
+        whileHover={{ rotate: [0, -10, 10, 0] }}
+      >
+        <feature.icon className="w-7 h-7 text-emerald-600 group-hover:text-white transition-colors duration-300" />
+      </motion.div>
+      <h3 className="text-xl font-bold text-[#1E293B] mb-4">{feature.title}</h3>
       <p className="text-[#64748B] leading-relaxed">{feature.desc}</p>
     </motion.div>
   );
@@ -236,20 +389,27 @@ function FeatureCard({ feature, index }: { feature: typeof FEATURES[0]; index: n
 // Testimonial Card Component
 function TestimonialCard({ testimonial }: { testimonial: typeof TESTIMONIALS[0] }) {
   return (
-    <div className="bg-white rounded-xl border border-[#E2E8F0] p-8">
-      <div className="flex items-center gap-1 mb-4">
+    <div className="bg-white rounded-2xl border border-slate-200 p-8 h-full">
+      <div className="flex items-center gap-1 mb-6">
         {[...Array(5)].map((_, i) => (
-          <Star key={i} className="w-4 h-4 fill-[#D97706] text-[#D97706]" />
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, scale: 0 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: i * 0.05 }}
+          >
+            <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+          </motion.div>
         ))}
       </div>
-      <p className="text-[#475569] leading-relaxed mb-6 text-lg">"{testimonial.text}"</p>
+      <p className="text-[#475569] leading-relaxed mb-8 text-lg">"{testimonial.text}"</p>
       <div className="flex items-center gap-4">
-        <div className="w-12 h-12 bg-[#1E3A5F] rounded-full flex items-center justify-center text-white font-bold text-lg">
+        <div className="w-14 h-14 bg-gradient-to-br from-[#1E3A5F] to-[#0F766E] rounded-full flex items-center justify-center text-white font-bold text-xl">
           {testimonial.avatar}
         </div>
         <div>
-          <p className="font-semibold text-[#1E293B]">{testimonial.name}</p>
-          <p className="text-[#64748B] text-sm">{testimonial.role}, {testimonial.company}</p>
+          <p className="font-bold text-[#1E293B] text-lg">{testimonial.name}</p>
+          <p className="text-[#64748B]">{testimonial.role}, {testimonial.company}</p>
         </div>
       </div>
     </div>
@@ -259,24 +419,24 @@ function TestimonialCard({ testimonial }: { testimonial: typeof TESTIMONIALS[0] 
 // Stats Section
 function StatsSection() {
   return (
-    <section className="py-16 bg-white border-y border-[#E2E8F0]">
+    <section className="py-20 bg-gradient-to-b from-white to-slate-50 border-y border-slate-200">
       <div className="max-w-7xl mx-auto px-6">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-12">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-12 md:gap-16">
           <div className="text-center">
             <AnimatedCounter target={500} suffix="+" />
-            <p className="text-[#64748B] mt-2">Legal Teams</p>
+            <p className="text-[#64748B] mt-3 font-medium">Legal Teams</p>
           </div>
           <div className="text-center">
             <AnimatedCounter target={98} suffix="%" />
-            <p className="text-[#64748B] mt-2">Accuracy Rate</p>
+            <p className="text-[#64748B] mt-3 font-medium">Accuracy Rate</p>
           </div>
           <div className="text-center">
             <AnimatedCounter target={3} suffix="s" />
-            <p className="text-[#64748B] mt-2">Avg. Analysis Time</p>
+            <p className="text-[#64748B] mt-3 font-medium">Avg. Analysis Time</p>
           </div>
           <div className="text-center">
             <AnimatedCounter target={12000} suffix="+" />
-            <p className="text-[#64748B] mt-2">Contracts Analyzed</p>
+            <p className="text-[#64748B] mt-3 font-medium">Contracts Analyzed</p>
           </div>
         </div>
       </div>
