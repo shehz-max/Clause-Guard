@@ -48,14 +48,16 @@ export async function POST(req: Request) {
 
     const supabase = createAdminClient();
 
-    // Save user message
+    // Save user message (non-blocking)
     const userMessage = messages[messages.length - 1];
     if (userMessage.role === 'user') {
-      await supabase.from('chat_messages').insert({
+      supabase.from('chat_messages').insert({
         document_id: documentId,
         role: 'user',
         content: userMessage.content,
-      }).catch(err => console.error('Failed to save user message:', err));
+      }).then(({ error }) => {
+        if (error) console.error('Failed to save user message:', error);
+      });
     }
 
     const latestMessage = messages[messages.length - 1];
