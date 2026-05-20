@@ -506,67 +506,67 @@ export function AutomatedWorkflowsPanel({ currentUserId = 'user-1', onTriggerWor
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-6 text-white">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
-              <Zap className="w-7 h-7 text-amber-400" />
+      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-4 sm:p-6 text-white">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4 sm:mb-6">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-12 sm:w-14 h-12 sm:h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
+              <Zap className="w-6 sm:w-7 h-6 sm:h-7 text-amber-400" />
             </div>
             <div>
-              <h2 className="text-2xl font-bold">Automated Workflows</h2>
-              <p className="text-slate-300 text-sm">Set up rules to automate contract alerts and actions</p>
+              <h2 className="text-xl sm:text-2xl font-bold">Automated Workflows</h2>
+              <p className="text-slate-300 text-xs sm:text-sm">Set up rules to automate contract alerts and actions</p>
             </div>
           </div>
           
           <button
             onClick={() => setShowBuilder(true)}
-            className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition-colors flex items-center gap-2"
+            className="px-4 sm:px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition-colors flex items-center gap-2 min-h-[48px] w-fit"
           >
             <Plus className="w-4 h-4" />
-            Create Rule
+            <span className="hidden xs:inline">Create Rule</span>
           </button>
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-4 gap-4">
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold">{stats.total}</div>
-            <div className="text-sm text-slate-400">Total Rules</div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold">{stats.total}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Total Rules</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold text-emerald-400">{stats.active}</div>
-            <div className="text-sm text-slate-400">Active</div>
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold text-emerald-400">{stats.active}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Active</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold text-blue-400">{stats.totalTriggers}</div>
-            <div className="text-sm text-slate-400">Total Triggers</div>
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold text-blue-400">{stats.totalTriggers}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Total Triggers</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold text-red-400">{stats.failedToday}</div>
-            <div className="text-sm text-slate-400">Failed Today</div>
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold text-red-400">{stats.failedToday}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Failed Today</div>
           </div>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="relative w-full sm:max-w-md">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search rules..."
-            className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400"
+            className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400 min-h-[48px]"
           />
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {(['all', 'enabled', 'disabled'] as const).map(filter => (
             <button
               key={filter}
               onClick={() => setFilterEnabled(filter)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition-all capitalize ${
+              className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all capitalize min-h-[40px] ${
                 filterEnabled === filter
                   ? 'bg-emerald-600 text-white'
                   : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'

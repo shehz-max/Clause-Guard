@@ -92,40 +92,42 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[#e2e8f0] overflow-hidden">
-      {/* Tab Navigation */}
-      <div className="flex border-b border-[#e2e8f0] bg-[#f8fafc] overflow-x-auto">
-        {tabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-6 py-4 text-sm font-semibold whitespace-nowrap transition-all relative ${
-              activeTab === tab.id 
-                ? "text-[#0d9488] bg-white border-b-2 border-[#0d9488]" 
-                : "text-[#64748b] hover:text-[#1e293b] hover:bg-white/50"
-            }`}
-          >
-            <tab.icon className="w-4 h-4" />
-            {tab.label}
-          </button>
-        ))}
+    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      {/* Tab Navigation - Scrollable on mobile */}
+      <div className="relative border-b border-slate-200 bg-slate-50">
+        <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {tabs.map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-3 sm:py-4 text-xs sm:text-sm font-semibold whitespace-nowrap transition-all relative shrink-0 snap-start min-w-[80px] sm:min-w-fit ${
+                activeTab === tab.id 
+                  ? "text-teal-600 bg-white border-b-2 border-teal-600" 
+                  : "text-slate-500 hover:text-slate-700 hover:bg-white/50"
+              }`}
+            >
+              <tab.icon className="w-4 h-4 shrink-0" />
+              <span className="hidden xs:inline">{tab.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
       
       {/* Tab Content */}
-      <div className="min-h-[500px]">
+      <div className="min-h-[400px] sm:min-h-[500px]">
         <AnimatePresence mode="wait">
           {activeTab === "summary" && (
-            <motion.div key="summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <SummaryPanel analysis={analysis} />
             </motion.div>
           )}
           {activeTab === "risks" && (
-            <motion.div key="risks" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="risks" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <RiskTable risks={analysis?.risks || []} />
             </motion.div>
           )}
           {activeTab === "clauses" && (
-            <motion.div key="clauses" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="clauses" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <ClauseAccordion 
                 clauses={analysis?.clause_analyses || []} 
                 comparisons={analysis?.best_practice_comparisons || []}
@@ -133,22 +135,22 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
             </motion.div>
           )}
           {activeTab === "plain-english" && (
-            <motion.div key="plain-english" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="plain-english" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <PlainEnglishPanel clauses={analysis?.clause_analyses || []} />
             </motion.div>
           )}
           {activeTab === "compare" && (
-            <motion.div key="compare" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="compare" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <RiskComparison documents={allDocuments} currentAnalysis={analysis} />
             </motion.div>
           )}
           {activeTab === "precedents" && (
-            <motion.div key="precedents" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="precedents" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <LegalPrecedentPanel risks={analysis?.risks || []} />
             </motion.div>
           )}
           {activeTab === "document" && (
-            <motion.div key="document" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="document" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <DocumentViewer 
                 chunks={document.chunks || []}
                 onCitationClick={(chunkId) => setHighlightedChunkId(chunkId)}
@@ -158,22 +160,22 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
             </motion.div>
           )}
           {activeTab === "collaborate" && (
-            <motion.div key="collaborate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full p-6 md:p-8">
+            <motion.div key="collaborate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full p-4 sm:p-6 lg:p-8">
               <CollaborationPanel documentId={document?.id} documentName={document?.filename} chunks={document?.chunks} />
             </motion.div>
           )}
           {activeTab === "translate" && (
-            <motion.div key="translate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="translate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <MultiLanguagePanel clauses={analysis?.clause_analyses || []} />
             </motion.div>
           )}
           {activeTab === "custom-kb" && (
-            <motion.div key="custom-kb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+            <motion.div key="custom-kb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <CustomKBPanel />
             </motion.div>
           )}
           {activeTab === "chat" && (
-            <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full flex flex-col p-6 md:p-8">
+            <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full flex flex-col p-4 sm:p-6 lg:p-8">
               <ChatInterface documentId={document.id} highlightedChunkId={highlightedChunkId} />
             </motion.div>
           )}

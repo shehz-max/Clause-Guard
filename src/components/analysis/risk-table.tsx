@@ -246,7 +246,7 @@ export function RiskTable({ risks }: { risks: any[] }) {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.05 }}
-            className={`p-6 rounded-2xl border transition-all hover:shadow-lg ${
+            className={`p-4 sm:p-6 rounded-2xl border transition-all hover:shadow-lg ${
               risk.severity === 'high' 
                 ? 'bg-gradient-to-br from-red-50/50 to-rose-50/50 border-red-200 hover:border-red-300' 
                 : risk.severity === 'medium' 
@@ -254,16 +254,16 @@ export function RiskTable({ risks }: { risks: any[] }) {
                 : 'bg-slate-50 border-slate-200 hover:border-slate-300'
             }`}
           >
-            <div className="flex items-start gap-5">
+            <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-5">
               {/* Severity Icon */}
-              <div className={`shrink-0 w-12 h-12 rounded-xl flex items-center justify-center ${
+              <div className={`shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center ${
                 risk.severity === 'high' ? 'bg-red-100 text-red-600' : 
                 risk.severity === 'medium' ? 'bg-amber-100 text-amber-600' :
                 'bg-emerald-100 text-emerald-600'
               }`}>
-                {risk.severity === 'high' ? <AlertCircle className="w-6 h-6" /> : 
-                 risk.severity === 'medium' ? <AlertTriangle className="w-6 h-6" /> :
-                 <Info className="w-6 h-6" />}
+                {risk.severity === 'high' ? <AlertCircle className="w-5 sm:w-6 h-5 sm:h-6" /> : 
+                 risk.severity === 'medium' ? <AlertTriangle className="w-5 sm:w-6 h-5 sm:h-6" /> :
+                 <Info className="w-5 sm:w-6 h-5 sm:h-6" />}
               </div>
               
               {/* Content */}

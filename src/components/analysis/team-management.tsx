@@ -382,66 +382,64 @@ export function TeamManagementPanel({ currentUserId = 'user-1', currentUserRole 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-6 text-white">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
-              <Building className="w-7 h-7 text-emerald-400" />
+      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-4 sm:p-6 text-white">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4 sm:mb-6">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-12 sm:w-14 h-12 sm:h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
+              <Building className="w-6 sm:w-7 h-6 sm:h-7 text-emerald-400" />
             </div>
             <div>
-              <h2 className="text-2xl font-bold">{teamSettings.team_name}</h2>
-              <p className="text-slate-300 text-sm">Manage your team and permissions</p>
+              <h2 className="text-xl sm:text-2xl font-bold">{teamSettings.team_name}</h2>
+              <p className="text-slate-300 text-xs sm:text-sm">Manage your team and permissions</p>
             </div>
           </div>
           
-          <div className="flex items-center gap-3">
-            <div className={`px-4 py-2 rounded-xl font-semibold ${
-              teamSettings.plan === 'enterprise' ? 'bg-purple-500' :
-              teamSettings.plan === 'pro' ? 'bg-emerald-500' :
-              'bg-slate-500'
-            }`}>
-              {planFeatures[teamSettings.plan as keyof typeof planFeatures].name} Plan
-            </div>
+          <div className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-semibold text-sm ${
+            teamSettings.plan === 'enterprise' ? 'bg-purple-500' :
+            teamSettings.plan === 'pro' ? 'bg-emerald-500' :
+            'bg-slate-500'
+          }`}>
+            {planFeatures[teamSettings.plan as keyof typeof planFeatures].name} Plan
           </div>
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-4">
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-3xl font-bold">{members.length}</div>
-            <div className="text-sm text-slate-400">Team Members</div>
+        <div className="grid grid-cols-3 gap-3 sm:gap-4">
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-3xl font-bold">{members.length}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Team Members</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-3xl font-bold">
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-3xl font-bold">
               {teamSettings.max_members === -1 ? '∞' : `${members.length}/${teamSettings.max_members}`}
             </div>
-            <div className="text-sm text-slate-400">Seats Used</div>
+            <div className="text-xs sm:text-sm text-slate-400">Seats Used</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-3xl font-bold">{members.filter(m => m.status === 'active').length}</div>
-            <div className="text-sm text-slate-400">Active</div>
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-3xl font-bold">{members.filter(m => m.status === 'active').length}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Active</div>
           </div>
         </div>
       </div>
 
       {/* Search & Actions */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="relative w-full sm:max-w-md">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search team members..."
-            className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400"
+            className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-400 min-h-[48px]"
           />
         </div>
         
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <select
             value={filterRole}
             onChange={(e) => setFilterRole(e.target.value)}
-            className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm"
+            className="px-3 sm:px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm min-h-[44px]"
           >
             <option value="all">All Roles</option>
             <option value="owner">Owners</option>
@@ -452,16 +450,16 @@ export function TeamManagementPanel({ currentUserId = 'user-1', currentUserRole 
           
           <button
             onClick={() => setShowInviteModal(true)}
-            className="px-6 py-3 bg-emerald-600 text-white font-medium rounded-xl hover:bg-emerald-700 transition-colors flex items-center gap-2"
+            className="px-4 sm:px-6 py-2.5 sm:py-3 bg-emerald-600 text-white font-medium rounded-xl hover:bg-emerald-700 transition-colors flex items-center gap-2 min-h-[44px] w-full sm:w-fit justify-center"
           >
             <UserPlus className="w-4 h-4" />
-            Invite Member
+            Invite
           </button>
         </div>
       </div>
 
       {/* Team Members */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {filteredMembers.map(member => (
           <MemberCard
             key={member.id}

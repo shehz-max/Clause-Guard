@@ -87,27 +87,27 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
         animate={{ opacity: 1, y: 0 }}
         className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm"
       >
-        <div className="bg-gradient-to-r from-slate-800 to-slate-700 px-8 py-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
-                <Zap className="w-6 h-6 text-emerald-400" />
+        <div className="bg-gradient-to-r from-slate-800 to-slate-700 px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="w-10 sm:w-12 h-10 sm:h-12 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
+                <Zap className="w-5 sm:w-6 h-5 sm:h-6 text-emerald-400" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-white">Executive Summary</h2>
-                <p className="text-slate-300 text-sm">AI-generated contract overview</p>
+                <h2 className="text-lg sm:text-xl font-bold text-white">Executive Summary</h2>
+                <p className="text-slate-300 text-xs sm:text-sm">AI-generated contract overview</p>
               </div>
             </div>
-            <div className="flex items-center gap-4">
-              <div className="text-right mr-4">
-                <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">AI Confidence</div>
-                <div className="text-2xl font-bold text-emerald-400">{overallConfidence}%</div>
+            <div className="flex items-center gap-3 sm:gap-4 self-end sm:self-auto">
+              <div className="text-right">
+                <div className="text-[10px] sm:text-xs text-slate-400 uppercase tracking-wider mb-1">AI Confidence</div>
+                <div className="text-xl sm:text-2xl font-bold text-emerald-400">{overallConfidence}%</div>
               </div>
               <ConfidenceRing confidence={overallConfidence} />
             </div>
           </div>
         </div>
-        <div className="p-8">
+        <div className="p-4 sm:p-6 lg:p-8">
           <div className="bg-slate-50 p-6 rounded-xl border border-slate-200">
             <p className="text-base leading-relaxed text-slate-700 whitespace-pre-wrap">
               {analysis.summary}
@@ -117,7 +117,7 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
       </motion.div>
 
       {/* Stats Grid with Benchmark */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         {/* Benchmark Score Card */}
         {benchmarkScore > 0 && (
           <motion.div
