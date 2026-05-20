@@ -11,13 +11,21 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
   
   const { data: documentData, error } = await (supabase
     .from('documents') as any)
-    .select(`*, analyses(*)`)
+    .select(`*, analyses(*), chunks(*)`)
     .eq('id', id)
     .single();
   
   const doc = (documentData as any);
 
   if (error || !doc) return notFound();
+
+  // Fetch all user documents for comparison feature
+  const { data: allDocuments } = await (supabase
+    .from('documents') as any)
+    .select(`id, filename, created_at, analyses(overall_risk_score)`)
+    .eq('user_id', doc.user_id)
+    .order('created_at', { ascending: false })
+    .limit(20);
 
   const analysis = doc.analyses && doc.analyses.length > 0 ? doc.analyses[0] : null;
 
@@ -75,7 +83,7 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
           </div>
         </div>
         
-        <ContractTabs document={doc} analysis={analysis} />
+        <ContractTabs document={doc} analysis={analysis} allDocuments={allDocuments || []} />
       </div>
     </div>
   );

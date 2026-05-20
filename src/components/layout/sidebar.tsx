@@ -3,13 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { LayoutDashboard, Upload, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Upload, Settings, LogOut, FileText, Workflow, Users, History, Brain, Palette } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import { useAuth } from "@/components/providers/auth-provider";
 
 const links = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Upload", href: "/upload", icon: Upload },
+  { name: "Templates", href: "/templates", icon: FileText },
+  { name: "Workflows", href: "/workflows", icon: Workflow },
+  { name: "Team", href: "/team", icon: Users },
+  { name: "Historical", href: "/historical", icon: History },
+  { name: "Custom KB", href: "/custom-kb", icon: Brain },
 ];
 
 export function Sidebar() {

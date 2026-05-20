@@ -49,7 +49,7 @@ export interface ComparisonData {
   alignment: string;
 }
 
-function getSeverityColor(severity: string): string {
+function getSeverityColor(severity: string): [number, number, number] {
   switch (severity) {
     case 'high': return [220, 38, 38]; // Red
     case 'medium': return [217, 119, 6]; // Amber
@@ -57,7 +57,7 @@ function getSeverityColor(severity: string): string {
   }
 }
 
-function getRiskLevelColor(level: string): string {
+function getRiskLevelColor(level: string): [number, number, number] {
   switch (level.toLowerCase()) {
     case 'high': return [220, 38, 38];
     case 'medium': return [217, 119, 6];

@@ -11,7 +11,7 @@ interface ExportButtonProps {
   analysis: any;
 }
 
-export function ExportButton({ document, analysis }: ExportReportButtonProps) {
+export function ExportButton({ document, analysis }: ExportButtonProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
 

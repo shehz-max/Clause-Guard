@@ -8,7 +8,8 @@ export interface NegotiationSuggestion {
   explanation: string;
   justification: string;
   industry_precedent?: string;
-  redline_version?: string; // Full redlined version of clause
+  redline_version?: string;
+  what_to_say?: string;
 }
 
 export interface RiskWithNegotiation {

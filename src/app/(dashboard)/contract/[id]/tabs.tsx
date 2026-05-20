@@ -1,19 +1,48 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SummaryPanel } from "@/components/analysis/summary-panel";
 import { RiskTable } from "@/components/analysis/risk-table";
 import { ClauseAccordion } from "@/components/analysis/clause-accordion";
 import { ChatInterface } from "@/components/chat/chat-interface";
-import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle } from "lucide-react";
+import { DocumentViewer } from "@/components/analysis/document-viewer";
+import { PlainEnglishPanel } from "@/components/analysis/plain-english-panel";
+import { RiskComparison } from "@/components/analysis/risk-comparison";
+import { LegalPrecedentPanel } from "@/components/analysis/legal-precedent-panel";
+import { CollaborationPanel } from "@/components/analysis/collaboration-panel";
+import { MultiLanguagePanel } from "@/components/analysis/multi-language-panel";
+import { CustomKBPanel } from "@/components/analysis/custom-kb-panel";
+import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle, BookOpen, AlignLeft, GitCompare, Scale, Users, Languages, Brain, Building } from "lucide-react";
 
-export function ContractTabs({ document, analysis }: { document: any, analysis: any }) {
+export function ContractTabs({ document, analysis, allDocuments = [] }: { document: any, analysis: any, allDocuments?: any[] }) {
   const [activeTab, setActiveTab] = useState("summary");
+  const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
+  const [activeCitationIndex, setActiveCitationIndex] = useState<number | null>(null);
+
+  // Listen for citation clicks from chat
+  useEffect(() => {
+    const handleCitationClick = (event: CustomEvent) => {
+      const citationIndex = event.detail.citationIndex;
+      setActiveCitationIndex(citationIndex);
+      // Switch to document tab
+      setActiveTab("document");
+    };
+
+    window.addEventListener('citation-click', handleCitationClick as EventListener);
+    return () => window.removeEventListener('citation-click', handleCitationClick as EventListener);
+  }, []);
 
   const tabs = [
     { id: "summary", label: "Summary", icon: FileText },
     { id: "risks", label: "Risks", icon: ShieldAlert },
     { id: "clauses", label: "Clauses", icon: FileCheck },
+    { id: "plain-english", label: "Plain English", icon: AlignLeft },
+    { id: "compare", label: "Compare", icon: GitCompare },
+    { id: "precedents", label: "Precedents", icon: Scale },
+    { id: "document", label: "Document", icon: BookOpen },
+    { id: "collaborate", label: "Collaborate", icon: Users },
+    { id: "translate", label: "Translate", icon: Languages },
+    { id: "custom-kb", label: "Custom KB", icon: Brain },
     { id: "chat", label: "AI Chat", icon: MessageSquare },
   ];
 
@@ -103,9 +132,49 @@ export function ContractTabs({ document, analysis }: { document: any, analysis: 
               />
             </motion.div>
           )}
+          {activeTab === "plain-english" && (
+            <motion.div key="plain-english" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+              <PlainEnglishPanel clauses={analysis?.clause_analyses || []} />
+            </motion.div>
+          )}
+          {activeTab === "compare" && (
+            <motion.div key="compare" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+              <RiskComparison documents={allDocuments} currentAnalysis={analysis} />
+            </motion.div>
+          )}
+          {activeTab === "precedents" && (
+            <motion.div key="precedents" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+              <LegalPrecedentPanel risks={analysis?.risks || []} />
+            </motion.div>
+          )}
+          {activeTab === "document" && (
+            <motion.div key="document" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+              <DocumentViewer 
+                chunks={document.chunks || []}
+                onCitationClick={(chunkId) => setHighlightedChunkId(chunkId)}
+                activeCitationIndex={activeCitationIndex}
+                onCitationIndexChange={(index) => setActiveCitationIndex(index)}
+              />
+            </motion.div>
+          )}
+          {activeTab === "collaborate" && (
+            <motion.div key="collaborate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full p-6 md:p-8">
+              <CollaborationPanel documentId={document?.id} documentName={document?.filename} chunks={document?.chunks} />
+            </motion.div>
+          )}
+          {activeTab === "translate" && (
+            <motion.div key="translate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+              <MultiLanguagePanel clauses={analysis?.clause_analyses || []} />
+            </motion.div>
+          )}
+          {activeTab === "custom-kb" && (
+            <motion.div key="custom-kb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-6 md:p-8">
+              <CustomKBPanel />
+            </motion.div>
+          )}
           {activeTab === "chat" && (
             <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full flex flex-col p-6 md:p-8">
-              <ChatInterface documentId={document.id} />
+              <ChatInterface documentId={document.id} highlightedChunkId={highlightedChunkId} />
             </motion.div>
           )}
         </AnimatePresence>
