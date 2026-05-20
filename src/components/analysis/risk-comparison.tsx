@@ -365,32 +365,32 @@ export function RiskComparison({ documents = [], currentAnalysis }: RiskComparis
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-6 text-white">
-        <div className="flex items-center justify-between">
+      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-4 sm:p-6 text-white">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4 sm:mb-6">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
-              <GitCompare className="w-7 h-7 text-emerald-400" />
+            <div className="w-12 sm:w-14 h-12 sm:h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center shrink-0">
+              <GitCompare className="w-6 sm:w-7 h-6 sm:h-7 text-emerald-400" />
             </div>
             <div>
-              <h2 className="text-2xl font-bold">Smart Risk Comparison</h2>
-              <p className="text-slate-300 text-sm">Compare contracts, track trends, make better decisions</p>
+              <h2 className="text-xl sm:text-2xl font-bold">Smart Risk Comparison</h2>
+              <p className="text-slate-300 text-xs sm:text-sm">Compare contracts, track trends, make better decisions</p>
             </div>
           </div>
           
           {/* Quick Stats */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 flex-wrap">
             <div className="text-center">
-              <div className="text-3xl font-bold">{mockContracts.length}</div>
+              <div className="text-2xl sm:text-3xl font-bold">{mockContracts.length}</div>
               <div className="text-xs text-slate-400">Contracts</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl font-bold text-emerald-400">
+              <div className="text-2xl sm:text-3xl font-bold text-emerald-400">
                 {mockContracts.filter(c => c.risk_score < 50).length}
               </div>
               <div className="text-xs text-slate-400">Low Risk</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl font-bold text-amber-400">
+              <div className="text-2xl sm:text-3xl font-bold text-amber-400">
                 {mockContracts.filter(c => c.risk_score >= 50 && c.risk_score < 80).length}
               </div>
               <div className="text-xs text-slate-400">Medium Risk</div>
@@ -580,10 +580,10 @@ export function RiskComparison({ documents = [], currentAnalysis }: RiskComparis
 
           {/* Delta View */}
           {viewMode === 'delta' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-3 gap-6">
+            <div className="space-y-4 sm:space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
                 {/* Delta Cards */}
-                <div className="col-span-2 space-y-4">
+                <div className="lg:col-span-2 space-y-4">
                   <h3 className="font-bold text-slate-900 flex items-center gap-2">
                     <ArrowLeftRight className="w-5 h-5 text-emerald-600" />
                     Key Differences
@@ -663,16 +663,16 @@ export function RiskComparison({ documents = [], currentAnalysis }: RiskComparis
           )}
 
           {/* Actions */}
-          <div className="flex items-center gap-3">
-            <button className="flex-1 py-3 px-6 bg-emerald-600 text-white font-medium rounded-xl hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <button className="flex-1 py-3 px-6 bg-emerald-600 text-white font-medium rounded-xl hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 min-h-[48px]">
               <Download className="w-4 h-4" />
               Export Comparison Report
             </button>
-            <button className="py-3 px-6 bg-slate-100 text-slate-600 font-medium rounded-xl hover:bg-slate-200 transition-colors flex items-center gap-2">
+            <button className="py-3 px-6 bg-slate-100 text-slate-600 font-medium rounded-xl hover:bg-slate-200 transition-colors flex items-center justify-center gap-2 min-h-[48px]">
               <Copy className="w-4 h-4" />
               Copy Summary
             </button>
-            <button className="py-3 px-6 bg-slate-100 text-slate-600 font-medium rounded-xl hover:bg-slate-200 transition-colors flex items-center gap-2">
+            <button className="py-3 px-6 bg-slate-100 text-slate-600 font-medium rounded-xl hover:bg-slate-200 transition-colors flex items-center justify-center gap-2 min-h-[48px]">
               <RefreshCw className="w-4 h-4" />
               Re-analyze
             </button>

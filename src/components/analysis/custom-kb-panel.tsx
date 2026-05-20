@@ -377,29 +377,35 @@ export function CustomKBPanel({ userId = 'user-1', onEntrySelect }: CustomKBPane
       </div>
 
       {/* How It Works */}
-      <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-2xl border border-purple-100 p-6">
+      <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-2xl border border-purple-100 p-4 sm:p-6">
         <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-purple-600" />
           How Custom KB Works
         </h3>
         
-        <div className="grid grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 font-bold">1</div>
+            <div className="w-10 h-10 rounded-xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 font-bold shrink-0">
+              1
+            </div>
             <div>
               <h4 className="font-medium text-slate-900">Upload Contracts</h4>
               <p className="text-sm text-slate-600 mt-1">Add your past contracts to teach the AI your standards</p>
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 font-bold">2</div>
+            <div className="w-10 h-10 rounded-xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 font-bold shrink-0">
+              2
+            </div>
             <div>
               <h4 className="font-medium text-slate-900">AI Learns</h4>
               <p className="text-sm text-slate-600 mt-1">System extracts best practices, standard clauses, and negotiation language</p>
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 font-bold">3</div>
+            <div className="w-10 h-10 rounded-xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 font-bold shrink-0">
+              3
+            </div>
             <div>
               <h4 className="font-medium text-slate-900">Better Analysis</h4>
               <p className="text-sm text-slate-600 mt-1">New contracts are compared against YOUR standards, not just industry norms</p>

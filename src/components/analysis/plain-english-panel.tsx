@@ -406,22 +406,22 @@ ${c.content}
         </div>
 
         {/* Quick Stats */}
-        <div className="grid grid-cols-4 gap-4 mt-6">
-          <div className="p-4 bg-white/10 rounded-xl">
-            <div className="text-2xl font-bold">{clauses.length}</div>
-            <div className="text-xs text-slate-300">Total Clauses</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-4 sm:mt-6">
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold">{clauses.length}</div>
+            <div className="text-xs sm:text-sm text-slate-300">Total Clauses</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl">
-            <div className="text-2xl font-bold text-emerald-400">{standardClauses}</div>
-            <div className="text-xs text-slate-300">Standard</div>
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold text-emerald-400">{standardClauses}</div>
+            <div className="text-xs sm:text-sm text-slate-300">Standard</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl">
-            <div className="text-2xl font-bold text-amber-400">{nonStandardClauses}</div>
-            <div className="text-xs text-slate-300">Non-Standard</div>
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold text-amber-400">{nonStandardClauses}</div>
+            <div className="text-xs sm:text-sm text-slate-300">Non-Standard</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl">
-            <div className="text-2xl font-bold text-blue-400">{uniqueTerms}</div>
-            <div className="text-xs text-slate-300">Legal Terms</div>
+          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-xl sm:text-2xl font-bold text-blue-400">{uniqueTerms}</div>
+            <div className="text-xs sm:text-sm text-slate-300">Legal Terms</div>
           </div>
         </div>
 

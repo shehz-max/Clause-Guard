@@ -374,43 +374,43 @@ export function HistoricalAnalysisPanel({ documents = [], timeRange = '6m' }: Hi
         </div>
 
         {/* Key Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
-          <div className="p-3 md:p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold">{stats.totalContracts}</div>
-            <div className="text-sm text-slate-400">Total Contracts</div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 md:gap-4">
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold">{stats.totalContracts}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Total Contracts</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold">{stats.avgRiskScore}</div>
-            <div className="text-sm text-slate-400">Avg Risk Score</div>
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold">{stats.avgRiskScore}</div>
+            <div className="text-xs sm:text-sm text-slate-400">Avg Risk Score</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className={`text-2xl font-bold flex items-center justify-center gap-1 ${
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className={`text-lg sm:text-2xl font-bold flex items-center justify-center gap-1 ${
               stats.riskChange < 0 ? 'text-emerald-400' : 'text-red-400'
             }`}>
-              {stats.riskChange < 0 ? <TrendingDown className="w-5 h-5" /> : <TrendingUp className="w-5 h-5" />}
+              {stats.riskChange < 0 ? <TrendingDown className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
               {Math.abs(stats.riskChange)}%
             </div>
-            <div className="text-sm text-slate-400">Change</div>
+            <div className="text-xs sm:text-sm text-slate-400">Change</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className={`text-2xl font-bold ${stats.highRiskCount > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className={`text-lg sm:text-2xl font-bold ${stats.highRiskCount > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
               {stats.highRiskCount}
             </div>
-            <div className="text-sm text-slate-400">High Risk</div>
+            <div className="text-xs sm:text-sm text-slate-400">High Risk</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold text-emerald-400">{stats.avgConfidence}%</div>
-            <div className="text-sm text-slate-400">Avg Confidence</div>
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold text-emerald-400">{stats.avgConfidence}%</div>
+            <div className="text-xs sm:text-sm text-slate-400">Avg Confidence</div>
           </div>
-          <div className="p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-2xl font-bold">{stats.contractsThisMonth}</div>
-            <div className="text-sm text-slate-400">This Month</div>
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold">{stats.contractsThisMonth}</div>
+            <div className="text-xs sm:text-sm text-slate-400">This Month</div>
           </div>
         </div>
       </div>
 
       {/* Charts Row */}
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <RiskScoreTrendChart data={trendData} />
         <RiskDistributionChart data={riskData} />
       </div>
@@ -424,7 +424,7 @@ export function HistoricalAnalysisPanel({ documents = [], timeRange = '6m' }: Hi
           <Zap className="w-5 h-5 text-amber-500" />
           AI-Generated Insights
         </h3>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {insights.map((insight, i) => (
             <InsightCard key={i} {...insight} />
           ))}

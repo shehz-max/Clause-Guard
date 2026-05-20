@@ -350,11 +350,11 @@ function RuleBuilder({ onSave, onCancel }: {
         
         <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200">
           <h4 className="text-sm font-semibold text-emerald-700 mb-3">WHEN...</h4>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <select
               value={conditionField}
               onChange={(e) => setConditionField(e.target.value)}
-              className="px-3 py-2 bg-white border border-emerald-200 rounded-lg text-sm"
+              className="px-3 py-2.5 bg-white border border-emerald-200 rounded-lg text-sm min-h-[44px]"
             >
               <option value="risk_score">Risk Score</option>
               <option value="risk_level">Risk Level</option>
@@ -364,7 +364,7 @@ function RuleBuilder({ onSave, onCancel }: {
             <select
               value={conditionOperator}
               onChange={(e) => setConditionOperator(e.target.value)}
-              className="px-3 py-2 bg-white border border-emerald-200 rounded-lg text-sm"
+              className="px-3 py-2.5 bg-white border border-emerald-200 rounded-lg text-sm min-h-[44px]"
             >
               <option value="gt">is greater than</option>
               <option value="lt">is less than</option>
@@ -376,18 +376,18 @@ function RuleBuilder({ onSave, onCancel }: {
               value={conditionValue}
               onChange={(e) => setConditionValue(e.target.value)}
               placeholder="Value"
-              className="px-3 py-2 bg-white border border-emerald-200 rounded-lg text-sm"
+              className="px-3 py-2.5 bg-white border border-emerald-200 rounded-lg text-sm min-h-[44px]"
             />
           </div>
         </div>
         
         <div className="p-4 bg-blue-50 rounded-xl border border-blue-200">
           <h4 className="text-sm font-semibold text-blue-700 mb-3">THEN...</h4>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <select
               value={actionType}
               onChange={(e) => setActionType(e.target.value)}
-              className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm"
+              className="px-3 py-2.5 bg-white border border-blue-200 rounded-lg text-sm min-h-[44px]"
             >
               <option value="email">Send Email</option>
               <option value="slack">Slack Message</option>
@@ -399,7 +399,7 @@ function RuleBuilder({ onSave, onCancel }: {
               value={actionRecipient}
               onChange={(e) => setActionRecipient(e.target.value)}
               placeholder={actionType === 'email' ? 'email@company.com' : 'Recipient'}
-              className="px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm"
+              className="px-3 py-2.5 bg-white border border-blue-200 rounded-lg text-sm min-h-[44px]"
             />
           </div>
         </div>
@@ -528,21 +528,21 @@ export function AutomatedWorkflowsPanel({ currentUserId = 'user-1', onTriggerWor
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-xl sm:text-2xl font-bold">{stats.total}</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 md:gap-4">
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold">{stats.total}</div>
             <div className="text-xs sm:text-sm text-slate-400">Total Rules</div>
           </div>
-          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-xl sm:text-2xl font-bold text-emerald-400">{stats.active}</div>
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold text-emerald-400">{stats.active}</div>
             <div className="text-xs sm:text-sm text-slate-400">Active</div>
           </div>
-          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-xl sm:text-2xl font-bold text-blue-400">{stats.totalTriggers}</div>
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold text-blue-400">{stats.totalTriggers}</div>
             <div className="text-xs sm:text-sm text-slate-400">Total Triggers</div>
           </div>
-          <div className="p-3 sm:p-4 bg-white/10 rounded-xl text-center">
-            <div className="text-xl sm:text-2xl font-bold text-red-400">{stats.failedToday}</div>
+          <div className="p-2 sm:p-3 md:p-4 bg-white/10 rounded-xl text-center">
+            <div className="text-lg sm:text-2xl font-bold text-red-400">{stats.failedToday}</div>
             <div className="text-xs sm:text-sm text-slate-400">Failed Today</div>
           </div>
         </div>

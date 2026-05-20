@@ -239,9 +239,9 @@ export function DeadlineTimeline({ keyDates }: { keyDates: any[] }) {
           { label: 'Payments', count: keyDates.filter(d => d.category === 'payment').length, color: 'text-emerald-600' },
           { label: 'Notices', count: keyDates.filter(d => d.category === 'notice').length, color: 'text-amber-600' },
         ].map((stat, i) => (
-          <div key={i} className={`p-4 text-center ${i > 0 ? 'border-l border-slate-100' : ''}`}>
-            <div className={`text-2xl font-bold ${stat.color}`}>{stat.count}</div>
-            <div className="text-xs text-slate-500">{stat.label}</div>
+          <div key={i} className={`p-3 sm:p-4 text-center ${i > 0 ? 'border-l border-slate-100' : ''}`}>
+            <div className={`text-xl sm:text-2xl font-bold ${stat.color}`}>{stat.count}</div>
+            <div className="text-xs sm:text-sm text-slate-500">{stat.label}</div>
           </div>
         ))}
       </div>

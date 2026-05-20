@@ -170,19 +170,19 @@ export function MultiLanguagePanel({ content = '', onTranslate }: MultiLanguageP
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-6 text-white">
-        <div className="flex items-center gap-4 mb-6">
-          <div className="w-14 h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
-            <Globe className="w-7 h-7 text-emerald-400" />
+      <div className="bg-gradient-to-r from-slate-800 to-slate-700 rounded-2xl p-4 sm:p-6 text-white">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-4 sm:mb-6">
+          <div className="w-12 sm:w-14 h-12 sm:h-14 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center shrink-0">
+            <Globe className="w-6 sm:w-7 h-6 sm:h-7 text-emerald-400" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold">Multi-Language Support</h2>
-            <p className="text-slate-300 text-sm">Translate contracts to and from multiple languages</p>
+            <h2 className="text-xl sm:text-2xl font-bold">Multi-Language Support</h2>
+            <p className="text-slate-300 text-xs sm:text-sm">Translate contracts to and from multiple languages</p>
           </div>
         </div>
 
         {/* Language Selection */}
-        <div className="grid grid-cols-2 gap-4 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
           <div>
             <label className="text-xs text-slate-400 mb-2 block">Source Language</label>
             <div className="relative">
@@ -241,13 +241,13 @@ export function MultiLanguagePanel({ content = '', onTranslate }: MultiLanguageP
       </div>
 
       {/* Supported Languages Grid */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
         <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
           <Languages className="w-5 h-5 text-emerald-600" />
           Supported Languages
         </h3>
         
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
           {supportedLanguages.map(lang => (
             <motion.div
               key={lang.code}
@@ -260,7 +260,7 @@ export function MultiLanguagePanel({ content = '', onTranslate }: MultiLanguageP
               onClick={() => setTargetLanguage(lang.code)}
             >
               <div className="text-2xl mb-2">{lang.flag}</div>
-              <div className="font-medium text-slate-900">{lang.name}</div>
+              <div className="font-medium text-slate-900 text-sm">{lang.name}</div>
               <div className="text-xs text-slate-500">{lang.native}</div>
             </motion.div>
           ))}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Plus, X, Grid, List, SlidersHorizontal } from "lucide-react";
-import { ContractTemplate } from "@/lib/contract-templates";
+import { contractTemplates, ContractTemplate } from "@/lib/contract-templates";
 
 interface TemplateManagerProps {
   onTemplateSelect?: (template: ContractTemplate) => void;
@@ -38,10 +38,7 @@ function TemplateCard({ template, onClick, onPreview }: {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      onHoverStart={() => setIsHovered(true)}
-      onHoverEnd={() => setIsHovered(false)}
       className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-teal-300 hover:shadow-lg transition-all cursor-pointer group"
-      onClick={onClick}
     >
       <div className="p-4 sm:p-6">
         <div className="flex items-start justify-between mb-4">
@@ -67,37 +64,28 @@ function TemplateCard({ template, onClick, onPreview }: {
           <span className="px-2 py-1 text-xs font-medium rounded-lg bg-slate-100 text-slate-600">
             {categoryLabels[template.category] || template.category}
           </span>
-        </div>
-        
-        <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-          <div className="text-xs text-slate-400">
-            {template.variables.length} variables
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={(e) => { e.stopPropagation(); onPreview(); }}
-              className="p-2 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-          </div>
+          <span className="text-xs text-slate-400">
+            {template.industry.slice(0, 2).join(', ')}
+          </span>
         </div>
       </div>
       
-      {isHovered && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="px-4 pb-4"
+      <div className="px-4 pb-4 flex gap-2">
+        <button
+          onClick={(e) => { e.stopPropagation(); onPreview(); }}
+          className="flex-1 py-2.5 border border-slate-200 text-slate-600 font-medium rounded-xl hover:bg-slate-50 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
         >
-          <button
-            className="w-full py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
-          >
-            <Plus className="w-4 h-4" />
-            Use Template
-          </button>
-        </motion.div>
-      )}
+          <Search className="w-4 h-4" />
+          Preview
+        </button>
+        <button
+          onClick={(e) => { e.stopPropagation(); onClick(); }}
+          className="flex-1 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-colors flex items-center justify-center gap-2 min-h-[44px]"
+        >
+          <Plus className="w-4 h-4" />
+          Use
+        </button>
+      </div>
     </motion.div>
   );
 }
@@ -168,7 +156,7 @@ export function TemplateManager({ onTemplateSelect, onTemplateCreate }: Template
 
   const categories = ['all', 'nda', 'dpa', 'msa', 'sla', 'employment', 'lease', 'service', 'licensing'];
 
-  const filteredTemplates = (onTemplateSelect ? [] : []).filter((template: ContractTemplate) => {
+  const filteredTemplates = contractTemplates.filter((template: ContractTemplate) => {
     if (searchQuery && !template.name.toLowerCase().includes(searchQuery.toLowerCase()) && 
         !template.description.toLowerCase().includes(searchQuery.toLowerCase())) {
       return false;
@@ -233,6 +221,25 @@ export function TemplateManager({ onTemplateSelect, onTemplateCreate }: Template
           </select>
         </div>
       </div>
+
+      {/* Template Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+        {filteredTemplates.map((template) => (
+          <TemplateCard
+            key={template.id}
+            template={template}
+            onClick={() => onTemplateSelect?.(template)}
+            onPreview={() => setPreviewTemplate(template)}
+          />
+        ))}
+      </div>
+
+      {filteredTemplates.length === 0 && (
+        <div className="text-center py-12 sm:py-16 bg-slate-50 rounded-2xl">
+          <Search className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+          <p className="text-slate-500">No templates found</p>
+        </div>
+      )}
 
       {previewTemplate && (
         <TemplatePreviewModal template={previewTemplate} onClose={() => setPreviewTemplate(null)} />

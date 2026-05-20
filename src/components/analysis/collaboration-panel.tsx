@@ -696,16 +696,16 @@ export function CollaborationPanel({ documentId, documentName = 'Contract', curr
           />
           
           {/* Workflow Actions */}
-          <div className="flex items-center gap-3">
-            <button className="flex-1 py-3 px-6 bg-emerald-600 text-white font-medium rounded-xl hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <button className="flex-1 py-3 px-6 bg-emerald-600 text-white font-medium rounded-xl hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 min-h-[48px]">
               <CheckCircle className="w-4 h-4" />
               Approve Document
             </button>
-            <button className="py-3 px-6 bg-amber-100 text-amber-600 font-medium rounded-xl hover:bg-amber-200 transition-colors flex items-center gap-2">
+            <button className="py-3 px-6 bg-amber-100 text-amber-600 font-medium rounded-xl hover:bg-amber-200 transition-colors flex items-center justify-center gap-2 min-h-[48px]">
               <AlertCircle className="w-4 h-4" />
               Request Changes
             </button>
-            <button className="py-3 px-6 bg-red-100 text-red-600 font-medium rounded-xl hover:bg-red-200 transition-colors flex items-center gap-2">
+            <button className="py-3 px-6 bg-red-100 text-red-600 font-medium rounded-xl hover:bg-red-200 transition-colors flex items-center justify-center gap-2 min-h-[48px]">
               <XCircle className="w-4 h-4" />
               Reject
             </button>
