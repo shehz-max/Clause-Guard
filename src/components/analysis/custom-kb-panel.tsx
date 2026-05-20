@@ -356,8 +356,8 @@ export function CustomKBPanel({ userId = 'user-1', onEntrySelect }: CustomKBPane
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-4 gap-4">
-          <div className="p-4 bg-white/10 rounded-xl text-center">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="p-3 md:p-4 bg-white/10 rounded-xl text-center">
             <div className="text-2xl font-bold">{stats.totalEntries}</div>
             <div className="text-sm text-slate-400">Total Entries</div>
           </div>

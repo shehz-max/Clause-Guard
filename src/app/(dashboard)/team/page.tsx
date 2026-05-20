@@ -7,7 +7,7 @@ export default function TeamPage() {
     <div className="min-h-screen pb-12">
       <div className="max-w-7xl mx-auto">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900">Team Management</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">Team Management</h1>
           <p className="text-slate-500 mt-2">Manage team members, roles, and permissions</p>
         </div>
         <TeamManagementPanel />

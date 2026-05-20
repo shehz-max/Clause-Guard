@@ -374,8 +374,8 @@ export function HistoricalAnalysisPanel({ documents = [], timeRange = '6m' }: Hi
         </div>
 
         {/* Key Stats */}
-        <div className="grid grid-cols-6 gap-4">
-          <div className="p-4 bg-white/10 rounded-xl text-center">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
+          <div className="p-3 md:p-4 bg-white/10 rounded-xl text-center">
             <div className="text-2xl font-bold">{stats.totalContracts}</div>
             <div className="text-sm text-slate-400">Total Contracts</div>
           </div>

@@ -101,7 +101,7 @@ export default function SettingsPage() {
                   <form action="/api/knowledge-base/status" method="POST">
                     <button 
                       type="submit"
-                      className="bg-slate-800 hover:bg-slate-700 text-white font-medium px-5 py-2.5 rounded-lg flex items-center gap-2 transition-colors"
+                      className="bg-teal-600 hover:bg-teal-700 text-white font-medium px-5 py-2.5 rounded-xl flex items-center gap-2 transition-colors min-h-[44px]"
                     >
                       <RefreshCw className="w-4 h-4" />
                       Sync Knowledge Base
@@ -139,7 +139,7 @@ export default function SettingsPage() {
                     {!apiKey ? (
                       <button
                         onClick={generateApiKey}
-                        className="w-full py-3 bg-slate-800 text-white font-medium rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-2"
+                        className="w-full py-3 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-colors flex items-center justify-center gap-2"
                       >
                         <Plus className="w-4 h-4" />
                         Generate API Key

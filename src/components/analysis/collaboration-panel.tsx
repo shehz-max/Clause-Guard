@@ -164,22 +164,22 @@ function CommentCard({ comment, onReply, onResolve, onFlag }: {
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
         <button
           onClick={() => setLiked(!liked)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+          className={`flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[44px] ${
             liked ? 'bg-emerald-100 text-emerald-600' : 'text-slate-500 hover:bg-slate-100'
           }`}
         >
-          <ThumbsUp className="w-3.5 h-3.5" />
+          <ThumbsUp className="w-4 h-4" />
           {liked ? 'Liked' : 'Like'}
         </button>
         
         <button
           onClick={onReply}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:bg-slate-100 transition-colors"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors min-h-[44px]"
         >
-          <MessageCircle className="w-3.5 h-3.5" />
+          <MessageCircle className="w-4 h-4" />
           Reply
         </button>
         
@@ -189,18 +189,18 @@ function CommentCard({ comment, onReply, onResolve, onFlag }: {
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
           }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:bg-slate-100 transition-colors"
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors min-h-[44px]"
         >
-          {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+          {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
           {copied ? 'Copied!' : 'Copy'}
         </button>
         
         {comment.status !== 'resolved' && onResolve && (
           <button
             onClick={onResolve}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-emerald-600 hover:bg-emerald-50 transition-colors"
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-medium text-emerald-600 hover:bg-emerald-50 transition-colors min-h-[44px]"
           >
-            <CheckCircle className="w-3.5 h-3.5" />
+            <CheckCircle className="w-4 h-4" />
             Resolve
           </button>
         )}
