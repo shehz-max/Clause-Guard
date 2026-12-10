@@ -5,9 +5,11 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
-  // Exclude non-app files from the build
   experimental: {
-    // Exclude scripts from build
+    optimizePackageImports: ["lucide-react", "framer-motion", "date-fns"],
+  },
+  images: {
+    formats: ["image/avif", "image/webp"],
   },
   // Don't include scripts in the app build
   serverExternalPackages: [],

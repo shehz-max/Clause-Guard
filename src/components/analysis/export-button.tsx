@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Download, FileText, Loader2, CheckCircle2 } from "lucide-react";
 import { motion } from "framer-motion";
-import { downloadPDFReport, AnalysisReport } from "@/lib/analysis/pdf-generator";
+import type { AnalysisReport } from "@/lib/analysis/pdf-generator";
 import { format } from "date-fns";
 
 interface ExportButtonProps {
@@ -64,6 +64,8 @@ export function ExportButton({ document, analysis }: ExportButtonProps) {
         })),
       };
       
+      // Lazy-load jsPDF only when the user actually exports.
+      const { downloadPDFReport } = await import("@/lib/analysis/pdf-generator");
       downloadPDFReport(reportData);
       setIsComplete(true);
       

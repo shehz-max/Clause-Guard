@@ -1,17 +1,26 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import dynamic from "next/dynamic";
 import { SummaryPanel } from "@/components/analysis/summary-panel";
-import { RiskTable } from "@/components/analysis/risk-table";
-import { ClauseAccordion } from "@/components/analysis/clause-accordion";
-import { ChatInterface } from "@/components/chat/chat-interface";
-import { DocumentViewer } from "@/components/analysis/document-viewer";
-import { PlainEnglishPanel } from "@/components/analysis/plain-english-panel";
-import { RiskComparison } from "@/components/analysis/risk-comparison";
-import { LegalPrecedentPanel } from "@/components/analysis/legal-precedent-panel";
-import { CollaborationPanel } from "@/components/analysis/collaboration-panel";
-import { MultiLanguagePanel } from "@/components/analysis/multi-language-panel";
-import { CustomKBPanel } from "@/components/analysis/custom-kb-panel";
+
+// Non-default tab panels are code-split so the contract page does not
+// ship every panel's JS up front; each loads on first tab open.
+const panelLoading = () => (
+  <div className="flex items-center justify-center py-16 text-slate-400">
+    <Loader2 className="w-6 h-6 animate-spin" />
+  </div>
+);
+const RiskTable = dynamic(() => import("@/components/analysis/risk-table").then(m => m.RiskTable), { loading: panelLoading });
+const ClauseAccordion = dynamic(() => import("@/components/analysis/clause-accordion").then(m => m.ClauseAccordion), { loading: panelLoading });
+const ChatInterface = dynamic(() => import("@/components/chat/chat-interface").then(m => m.ChatInterface), { loading: panelLoading });
+const DocumentViewer = dynamic(() => import("@/components/analysis/document-viewer").then(m => m.DocumentViewer), { loading: panelLoading });
+const PlainEnglishPanel = dynamic(() => import("@/components/analysis/plain-english-panel").then(m => m.PlainEnglishPanel), { loading: panelLoading });
+const RiskComparison = dynamic(() => import("@/components/analysis/risk-comparison").then(m => m.RiskComparison), { loading: panelLoading });
+const LegalPrecedentPanel = dynamic(() => import("@/components/analysis/legal-precedent-panel").then(m => m.LegalPrecedentPanel), { loading: panelLoading });
+const CollaborationPanel = dynamic(() => import("@/components/analysis/collaboration-panel").then(m => m.CollaborationPanel), { loading: panelLoading });
+const MultiLanguagePanel = dynamic(() => import("@/components/analysis/multi-language-panel").then(m => m.MultiLanguagePanel), { loading: panelLoading });
+const CustomKBPanel = dynamic(() => import("@/components/analysis/custom-kb-panel").then(m => m.CustomKBPanel), { loading: panelLoading });
 import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle, BookOpen, AlignLeft, GitCompare, Scale, Users, Languages, Brain, Building } from "lucide-react";
 
 export function ContractTabs({ document, analysis, allDocuments = [] }: { document: any, analysis: any, allDocuments?: any[] }) {
