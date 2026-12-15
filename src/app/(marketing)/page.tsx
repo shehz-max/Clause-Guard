@@ -13,7 +13,7 @@ export default function MarketingPage() {
 </div>
 
 <div className="paper">
-  <div className="wrap">
+  <div className="wrap screen screen-how">
     <h2 className="sr-only">How ClauseGuard works</h2><div className="proof" id="how">
       <div className="reveal"><div className="n">01</div><h3>Upload</h3><p>PDF or DOCX contracts, read as documents — headings, clauses and conditions kept together.</p></div>
       <div className="reveal"><div className="n">02</div><h3>Ask</h3><p>Plain-language questions. No keyword guessing, no scrolling forty pages for one clause.</p></div>
@@ -56,7 +56,7 @@ export default function MarketingPage() {
     </section>
   </div>
 
-  <section className="blk trust-blk" id="trust">
+  <section className="blk trust-blk screen" id="trust">
     <div className="wrap trust-grid">
       <div>
         <h2 style={{ marginTop: 22 }}>A refusal beats <span className="it">a confident guess.</span></h2>
@@ -78,14 +78,14 @@ export default function MarketingPage() {
   </section>
 
   <div className="wrap">
-    <section className="blk" id="faq"><div className="faq-grid">
+    <section className="blk screen screen-faq" id="faq"><div className="faq-grid">
       <div className="faq-side reveal"><h2>Before you<br /><span className="it">ask.</span></h2>
       <p>Straight answers about what ClauseGuard is, what it reads, and where it stops.</p>
       <div className="faq-card"><h3>Still deciding?</h3>
       <p>Ask the sample contract the hard question first. Watch it cite, then watch it refuse.
         That tells you more than any feature list.</p>
       <a className="btn btn-red" href="#demo">Request a demo <span className="arr">→</span></a></div></div><div>
-      <details open><summary><h3>Is this legal advice?</h3></summary>
+      <details><summary><h3>Is this legal advice?</h3></summary>
         <p>No. ClauseGuard is a reading and search tool for people who work with contracts. It finds and cites clauses; judgement stays with you and your counsel.</p></details>
       <details><summary><h3>What files can I upload?</h3></summary>
         <p>PDF and DOCX contracts. The sample contract on this page is labelled sample data — try the questions above before uploading anything real.</p></details>
@@ -106,7 +106,7 @@ export default function MarketingPage() {
 
 
   <div className="wrap">
-    <section className="blk" id="proof" style={{ paddingTop: 20 }}>
+    <section className="blk screen screen-proof" id="proof">
       <div className="proofby">
         <div className="reveal">
           <h2>Built and run by <span className="it">one accountable person.</span></h2>
@@ -128,7 +128,11 @@ export default function MarketingPage() {
         </div>
       </div>
 
-      <div className="notfor" style={{ marginTop: 96 }}>
+    </section>
+  </div>
+  <div className="wrap">
+    <section className="blk screen screen-notfor">
+      <div className="notfor">
         <h2 className="reveal">Honest about <span className="it">what it is not.</span></h2>
         <div className="notfor-grid">
           <div className="reveal"><h3>ClauseGuard is for</h3><ul>
@@ -145,7 +149,7 @@ export default function MarketingPage() {
       </div>
     </section>
   </div>
-  <section className="final" id="demo">
+  <section className="final screen" id="demo">
     <h2 className="reveal" style={{ marginTop: 26 }}>Search the contract,<br /><span className="it">not your memory.</span></h2>
     <p className="reveal">ClauseGuard is set up per client, on your own documents. Request a demo, ask the sample contract the hard question, watch it cite — then watch it refuse.</p>
     <div className="cta-row reveal"><a className="btn btn-red" href="mailto:shehzad.akhtar124@gmail.com?subject=ClauseGuard%20demo%20request">Request a demo <span className="arr">→</span></a>
