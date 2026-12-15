@@ -433,7 +433,7 @@ export function CollaborationPanel({ documentId, documentName = 'Contract', curr
       id: '1',
       document_id: documentId,
       user_id: 'user-1',
-      user_name: 'Sarah Chen',
+      user_name: 'Sample User',
       content: '@John this indemnification clause looks concerning. The language is too broad and could expose us to unlimited liability.',
       created_at: new Date(Date.now() - 3600000).toISOString(),
       mentions: ['John'],
@@ -482,7 +482,7 @@ export function CollaborationPanel({ documentId, documentName = 'Contract', curr
     steps: [
       { id: 's1', name: 'Initial Review', role: 'reviewer', assignee_id: 'user-3', assignee_name: 'Lisa Park', status: 'completed', completed_at: new Date(Date.now() - 86400000).toISOString() },
       { id: 's2', name: 'Legal Review', role: 'admin', assignee_id: 'user-2', assignee_name: 'John Miller', status: 'in_progress', due_date: new Date(Date.now() + 172800000).toISOString() },
-      { id: 's3', name: 'Final Approval', role: 'owner', assignee_id: 'user-1', assignee_name: 'Sarah Chen', status: 'pending' },
+      { id: 's3', name: 'Final Approval', role: 'owner', assignee_id: 'user-1', assignee_name: 'Sample User', status: 'pending' },
     ],
     created_by: 'user-1',
     created_at: new Date(Date.now() - 86400000).toISOString(),
@@ -521,13 +521,13 @@ export function CollaborationPanel({ documentId, documentName = 'Contract', curr
   };
 
   const reviewers: Reviewer[] = [
-    { id: 'user-1', name: 'Sarah Chen', email: 'sarah@example.com', role: 'owner', status: 'online', last_seen: new Date().toISOString() },
+    { id: 'user-1', name: 'Sample User', email: 'sample@example.com', role: 'owner', status: 'online', last_seen: new Date().toISOString() },
     { id: 'user-2', name: 'John Miller', email: 'john@example.com', role: 'admin', status: 'online', last_seen: new Date().toISOString() },
     { id: 'user-3', name: 'Lisa Park', email: 'lisa@example.com', role: 'reviewer', status: 'offline', last_seen: new Date(Date.now() - 3600000).toISOString() },
   ];
 
   const activities: ActivityItem[] = [
-    { id: 'a1', type: 'comment', user_name: 'Sarah Chen', content: 'Commented on indemnification clause', timestamp: new Date(Date.now() - 3600000).toISOString(), document_id: documentId },
+    { id: 'a1', type: 'comment', user_name: 'Sample User', content: 'Commented on indemnification clause', timestamp: new Date(Date.now() - 3600000).toISOString(), document_id: documentId },
     { id: 'a2', type: 'approval', user_name: 'John Miller', content: 'Approved liability cap section', timestamp: new Date(Date.now() - 7200000).toISOString(), document_id: documentId },
     { id: 'a3', type: 'status_change', user_name: 'Lisa Park', content: 'Changed status to Under Review', timestamp: new Date(Date.now() - 10800000).toISOString(), document_id: documentId },
   ];

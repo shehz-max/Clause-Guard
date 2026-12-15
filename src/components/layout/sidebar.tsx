@@ -8,14 +8,12 @@ import { LayoutDashboard, Upload, Settings, LogOut, FileText, Workflow, Users, H
 import { Logo } from "@/components/ui/logo";
 import { useAuth } from "@/components/providers/auth-provider";
 
+// Approved workspace only. Cut-list routes (Historical, Team, Workflows,
+// Custom KB) stay unlinked and noindex per SEO spec.
 const links = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Upload", href: "/upload", icon: Upload },
   { name: "Templates", href: "/templates", icon: FileText },
-  { name: "Workflows", href: "/workflows", icon: Workflow },
-  { name: "Team", href: "/team", icon: Users },
-  { name: "Historical", href: "/historical", icon: History },
-  { name: "Custom KB", href: "/custom-kb", icon: Brain },
 ];
 
 export function Sidebar() {
@@ -48,7 +46,7 @@ export function Sidebar() {
       </AnimatePresence>
 
       {/* Desktop Sidebar */}
-      <div className="w-64 h-screen bg-white border-r border-slate-200 flex-col shrink-0 hidden md:flex">
+      <div className="w-64 h-screen bg-[#0a0d12] text-[#f4f2ec] border-r border-white/10 flex-col shrink-0 hidden md:flex">
         <SidebarContent pathname={pathname} signOut={signOut} />
       </div>
 
@@ -60,10 +58,10 @@ export function Sidebar() {
             animate={{ x: 0 }}
             exit={{ x: -280 }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="fixed left-0 top-0 h-screen w-72 bg-white z-50 md:hidden flex flex-col shadow-2xl"
+            className="fixed left-0 top-0 h-screen w-72 bg-[#0a0d12] text-[#f4f2ec] z-50 md:hidden flex flex-col shadow-2xl"
           >
-            <div className="flex items-center justify-between p-6 border-b border-slate-100">
-              <Logo variant="full" size="sm" />
+            <div className="flex items-center justify-between p-6 border-b border-white/10">
+              <span className="font-serif text-xl font-semibold"><span className="text-[#e02344]">§</span> ClauseGuard.</span>
               <button
                 onClick={() => setMobileOpen(false)}
                 className="w-10 h-10 rounded-lg hover:bg-slate-100 flex items-center justify-center"
@@ -94,13 +92,13 @@ function SidebarContent({
   return (
     <>
       {!mobile && (
-        <div className="p-6 border-b border-slate-100">
-          <Logo variant="full" size="md" />
+        <div className="p-6 border-b border-white/10">
+          <span className="font-serif text-2xl font-semibold"><span className="text-[#e02344]">§</span> ClauseGuard.</span><p className="mt-2 text-xs text-[#9aa3b2]">Contract search with citations.</p>
         </div>
       )}
 
       <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4 px-3">Menu</p>
+        <p className="text-[11px] font-bold text-[#9aa3b2] uppercase tracking-wider mb-4 px-3">Menu</p>
         {links.map((link) => {
           const active = pathname === link.href || pathname.startsWith(link.href + '/');
           return (
@@ -113,12 +111,12 @@ function SidebarContent({
               {active && (
                 <motion.div
                   layoutId="sidebar-active"
-                  className="absolute inset-0 bg-teal-50 rounded-xl"
+                  className="absolute inset-0 bg-[#f4f2ec] rounded-full"
                   transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 />
               )}
-              <div className={`relative flex items-center px-3 py-3 rounded-xl text-sm transition-colors ${active ? "text-teal-600 font-semibold" : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"}`}>
-                <link.icon className={`w-5 h-5 mr-3 ${active ? "text-teal-600" : "text-slate-400"}`} />
+              <div className={`relative flex items-center px-3 py-3 rounded-full text-sm transition-all hover:translate-x-[3px] ${active ? "text-[#171b22] font-semibold" : "text-[#e8e6df] hover:text-white hover:bg-white/10"}`}>
+                <link.icon className={`w-5 h-5 mr-3 ${active ? "text-[#c8102e]" : "text-[#9aa3b2]"}`} />
                 {link.name}
               </div>
             </Link>
@@ -126,17 +124,15 @@ function SidebarContent({
         })}
       </nav>
 
-      <div className="p-4 border-t border-slate-100 space-y-1">
+      <div className="p-4 border-t border-white/10 space-y-1">
         <Link 
           href="/settings"
           onClick={onClose}
           className={`flex items-center px-3 py-3 text-sm rounded-xl transition-colors ${
-            pathname === "/settings" 
-              ? "bg-teal-50 text-teal-600 font-semibold" 
-              : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+            pathname === "/settings" ? "bg-[#f4f2ec] text-[#171b22] font-semibold" : "text-[#e8e6df] hover:text-white hover:bg-white/10"
           }`}
         >
-          <Settings className={`w-5 h-5 mr-3 ${pathname === "/settings" ? "text-teal-600" : "text-slate-400"}`} />
+          <Settings className={`w-5 h-5 mr-3 ${pathname === "/settings" ? "text-[#c8102e]" : "text-[#9aa3b2]"}`} />
           Settings
         </Link>
         <button 
