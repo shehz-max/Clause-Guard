@@ -104,9 +104,9 @@ export function FileDropzone() {
         onClick={handleClick}
         className={`relative cursor-pointer bg-white border-2 border-dashed rounded-3xl transition-all duration-300 ${
           isDragging 
-            ? "border-emerald-500 bg-emerald-50 scale-[1.01]" 
+            ? "border-[#c8102e] bg-[#fdf0f2] scale-[1.01]" 
             : status === "idle" || status === "error"
-              ? "border-slate-300 hover:border-emerald-400 hover:bg-slate-50"
+              ? "border-[#d8d3c6] hover:border-[#c8102e] hover:bg-[#f4f2ec]"
               : "border-transparent cursor-default"
         }`}
       >
@@ -124,18 +124,18 @@ export function FileDropzone() {
                   <motion.div 
                     whileHover={{ scale: 1.1, y: -5 }}
                     whileTap={{ scale: 0.95 }}
-                    className="w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-100 to-emerald-50 border-2 border-emerald-200 flex items-center justify-center mb-6 shadow-lg"
+                    className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#fdf0f2] to-white border border-[#e5b6bd] flex items-center justify-center mb-6 shadow-lg"
                   >
-                    <UploadCloud className="w-9 h-9 text-emerald-600" strokeWidth={1.5} />
+                    <UploadCloud className="w-9 h-9 text-[#c8102e]" strokeWidth={1.5} />
                   </motion.div>
-                  <h3 className="text-2xl font-bold text-slate-900 mb-3">Drop your contract here</h3>
-                  <p className="text-slate-500 mb-6 max-w-sm">
+                  <h3 className="text-2xl font-bold text-[#171b22] mb-3">Drop your contract here</h3>
+                  <p className="text-[#5c6470] mb-6 max-w-sm">
                     or click to browse files
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2">
-                    <span className="text-xs px-3 py-1.5 bg-slate-100 rounded-lg text-slate-600 font-medium">.PDF</span>
-                    <span className="text-xs px-3 py-1.5 bg-slate-100 rounded-lg text-slate-600 font-medium">.DOCX</span>
-                    <span className="text-xs px-3 py-1.5 bg-slate-100 rounded-lg text-slate-600 font-medium">.DOC</span>
+                    <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">.PDF</span>
+                    <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">.DOCX</span>
+                    <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">Max 10 MB</span>
                   </div>
                </motion.div>
             )}
@@ -149,14 +149,14 @@ export function FileDropzone() {
                  transition={{ duration: 0.3 }}
                  className="flex flex-col items-center w-full"
                >
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-100 to-emerald-50 border-2 border-emerald-200 flex items-center justify-center mb-6">
-                    <File className="w-7 h-7 text-emerald-600" />
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#fdf0f2] to-white border border-[#e5b6bd] flex items-center justify-center mb-6">
+                    <File className="w-7 h-7 text-[#1e7a44]" />
                   </div>
-                  <h3 className="text-xl font-semibold text-slate-900 mb-1 truncate max-w-[300px]">{file.name}</h3>
-                  <p className="text-sm text-slate-500 mb-8">{formatFileSize(file.size)}</p>
+                  <h3 className="text-xl font-semibold text-[#171b22] mb-1 truncate max-w-[300px]">{file.name}</h3>
+                  <p className="text-sm text-[#5c6470] mb-8">{formatFileSize(file.size)}</p>
                   
                   {status === "error" && (
-                    <div className="mb-6 px-4 py-3 bg-red-50 text-red-600 text-sm font-medium rounded-xl border border-red-100 flex items-center gap-2">
+                    <div className="mb-6 px-4 py-3 bg-[#fdf0f2] text-[#c8102e] text-sm font-medium rounded-xl border border-red-100 flex items-center gap-2">
                        <AlertCircle className="w-4 h-4" />
                        {errorMsg}
                     </div>
@@ -165,14 +165,14 @@ export function FileDropzone() {
                   <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto justify-center">
                     <button 
                       onClick={(e) => { e.stopPropagation(); setFile(null); setErrorMsg(""); }}
-                      className="px-5 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors flex items-center gap-2"
+                      className="px-5 py-2.5 text-sm font-medium text-[#3d4450] hover:text-[#171b22] transition-colors flex items-center gap-2"
                     >
                       <X className="w-4 h-4" />
                       Remove
                     </button>
                     <button 
                       onClick={(e) => { e.stopPropagation(); processUpload(); }}
-                      className="bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-emerald-500/25 flex items-center gap-2"
+                      className="bg-gradient-to-b from-[#d91536] to-[#b30e2a] text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-[#c8102e]/25 flex items-center gap-2"
                     >
                       <span>Start Analysis</span>
                       <ArrowRight className="w-4 h-4" />
@@ -184,41 +184,41 @@ export function FileDropzone() {
             {status === "uploading" && (
                <motion.div key="uploading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center">
                   <div className="w-16 h-16 mb-6 relative">
-                    <div className="absolute inset-0 border-4 border-emerald-200 rounded-full" />
+                    <div className="absolute inset-0 border-4 border-[#e7f2ea] rounded-full" />
                     <motion.div 
-                      className="absolute inset-0 border-4 border-emerald-600 rounded-full border-t-transparent"
+                      className="absolute inset-0 border-4 border-[#1e7a44] rounded-full border-t-transparent"
                       animate={{ rotate: 360 }}
                       transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                     />
                   </div>
-                  <h3 className="text-xl font-semibold text-slate-900 mb-2">Uploading document...</h3>
-                  <p className="text-slate-500 text-sm">Preparing for analysis</p>
+                  <h3 className="text-xl font-semibold text-[#171b22] mb-2">Uploading document...</h3>
+                  <p className="text-[#5c6470] text-sm">Preparing for analysis</p>
                </motion.div>
             )}
 
             {status === "analyzing" && (
                <motion.div key="analyzing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center">
                   <div className="w-16 h-16 mb-6 relative">
-                    <div className="absolute inset-0 bg-gradient-to-br from-emerald-100 to-emerald-50 rounded-full" />
-                    <div className="absolute inset-0 border-4 border-emerald-200 rounded-full" />
+                    <div className="absolute inset-0 bg-gradient-to-br from-[#e7f2ea] to-[#e7f2ea] rounded-full" />
+                    <div className="absolute inset-0 border-4 border-[#e7f2ea] rounded-full" />
                     <motion.div 
-                      className="absolute inset-0 border-4 border-t-emerald-600 border-r-transparent border-b-transparent border-l-transparent rounded-full"
+                      className="absolute inset-0 border-4 border-t-[#c8102e] border-r-transparent border-b-transparent border-l-transparent rounded-full"
                       animate={{ rotate: 360 }}
                       transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
                     />
                   </div>
-                  <h3 className="text-xl font-semibold text-slate-900 mb-2">AI Analysis in Progress</h3>
-                  <p className="text-slate-500 text-sm">Scanning clauses and identifying risks...</p>
+                  <h3 className="text-xl font-semibold text-[#171b22] mb-2">AI Analysis in Progress</h3>
+                  <p className="text-[#5c6470] text-sm">Scanning clauses and identifying risks...</p>
                </motion.div>
             )}
 
             {status === "done" && (
                <motion.div key="done" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col items-center">
-                  <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mb-6 border-2 border-emerald-200">
-                    <CheckCircle className="w-8 h-8 text-emerald-600" />
+                  <div className="w-16 h-16 bg-[#e7f2ea] rounded-full flex items-center justify-center mb-6 border-2 border-[#e7f2ea]">
+                    <CheckCircle className="w-8 h-8 text-[#1e7a44]" />
                   </div>
-                  <h3 className="text-xl font-semibold text-slate-900 mb-2">Analysis Complete</h3>
-                  <p className="text-slate-500 text-sm">Redirecting to results...</p>
+                  <h3 className="text-xl font-semibold text-[#171b22] mb-2">Analysis Complete</h3>
+                  <p className="text-[#5c6470] text-sm">Redirecting to results...</p>
                </motion.div>
             )}
           </AnimatePresence>

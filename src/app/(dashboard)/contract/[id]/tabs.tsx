@@ -7,7 +7,7 @@ import { SummaryPanel } from "@/components/analysis/summary-panel";
 // Non-default tab panels are code-split so the contract page does not
 // ship every panel's JS up front; each loads on first tab open.
 const panelLoading = () => (
-  <div className="flex items-center justify-center py-16 text-slate-400">
+  <div className="flex items-center justify-center py-16 text-[#8a919d]">
     <Loader2 className="w-6 h-6 animate-spin" />
   </div>
 );
@@ -38,38 +38,38 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
   // Containment (15 Dec 2026): mock/theatre tabs cut. Only real,
   // data-backed surfaces remain until each feature passes its own gate.
   const tabs = [
-    { id: "summary", label: "Summary", icon: FileText },
+    { id: "summary", label: "Review", icon: FileText },
     { id: "risks", label: "Risks", icon: ShieldAlert },
     { id: "clauses", label: "Clauses", icon: FileCheck },
     { id: "document", label: "Document", icon: BookOpen },
-    { id: "chat", label: "AI Chat", icon: MessageSquare },
+    { id: "chat", label: "Ask", icon: MessageSquare },
   ];
 
   if (!analysis && activeTab !== "chat") {
     const isFailed = document.status === "error";
     
     return (
-      <div className="bg-white rounded-2xl border border-[#e2e8f0] p-12 text-center">
+      <div className="cg-card p-12 text-center">
         {isFailed ? (
           <>
-            <div className="w-14 h-14 rounded-2xl bg-[#fee2e2] flex items-center justify-center mx-auto mb-5 text-[#dc2626]">
+            <div className="w-14 h-14 rounded-2xl bg-[#fdf0f2] flex items-center justify-center mx-auto mb-5 text-[#c8102e]">
               <AlertTriangle className="w-6 h-6" />
             </div>
-            <h3 className="text-xl font-bold text-[#1e293b] mb-2">Analysis Failed</h3>
-            <p className="text-[#64748b] max-w-sm mx-auto mb-6">
+            <h3 className="text-xl font-bold text-[#171b22] mb-2">Analysis Failed</h3>
+            <p className="text-[#5c6470] max-w-sm mx-auto mb-6">
               {document.error_message || "We encountered an error while processing this contract."}
             </p>
             <div className="flex items-center justify-center gap-3">
               <button 
                 onClick={() => window.location.reload()}
-                className="px-5 py-2.5 bg-[#f1f5f9] text-[#475569] font-medium text-sm rounded-xl hover:bg-[#e2e8f0] transition-colors flex items-center gap-2"
+                className="cg-btn cg-btn-ghost sm"
               >
                 <RefreshCw className="w-4 h-4" />
                 Retry
               </button>
               <button 
                 onClick={() => window.location.href = '/dashboard'}
-                className="px-5 py-2.5 bg-[#0d9488] hover:bg-[#0f766e] text-white font-medium text-sm rounded-xl transition-all shadow-md hover:shadow-lg"
+                className="px-5 py-2.5 cg-btn cg-btn-red sm transition-all shadow-md hover:shadow-lg"
               >
                 Back to Dashboard
               </button>
@@ -77,12 +77,12 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
           </>
         ) : (
           <div className="flex flex-col items-center gap-5">
-            <div className="w-14 h-14 rounded-2xl bg-[#ccfbf1] flex items-center justify-center">
-              <Loader2 className="w-6 h-6 text-[#0d9488] animate-spin" />
+            <div className="w-14 h-14 rounded-2xl bg-[#fdf0f2] flex items-center justify-center">
+              <Loader2 className="w-6 h-6 text-[#c8102e] animate-spin" />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-[#1e293b] mb-1">Analyzing Document...</h3>
-              <p className="text-[#64748b]">Our AI is scanning and analyzing your contract</p>
+              <h3 className="text-xl font-bold text-[#171b22] mb-1">Analyzing Document...</h3>
+              <p className="text-[#5c6470]">Our AI is scanning and analyzing your contract</p>
             </div>
           </div>
         )}
@@ -91,22 +91,23 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      {/* Tab Navigation - Scrollable on mobile */}
-      <div className="relative border-b border-slate-200 bg-slate-50">
-        <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="cg-card overflow-hidden">
+      {/* Approved pill tab bar (echoes landing middle pill nav) */}
+      <div className="px-4 sm:px-6 pt-5">
+        <div className="inline-flex max-w-full overflow-x-auto gap-1 p-1 rounded-full bg-[#f4f2ec] border border-[#e2ded2] scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabs.map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-3 sm:py-4 text-xs sm:text-sm font-semibold whitespace-nowrap transition-all relative shrink-0 snap-start min-w-[80px] sm:min-w-fit ${
-                activeTab === tab.id 
-                  ? "text-teal-600 bg-white border-b-2 border-teal-600" 
-                  : "text-slate-500 hover:text-slate-700 hover:bg-white/50"
+              aria-pressed={activeTab === tab.id}
+              className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 text-sm font-semibold whitespace-nowrap rounded-full transition-all hover:-translate-y-px active:scale-[.97] shrink-0 ${
+                activeTab === tab.id
+                  ? "bg-[#0a0d12] text-[#f4f2ec] shadow-[0_10px_24px_rgba(10,13,18,.25)]"
+                  : "text-[#5c6470] hover:text-[#171b22] hover:bg-white"
               }`}
             >
-              <tab.icon className="w-4 h-4 shrink-0" />
-              <span className="hidden xs:inline">{tab.label}</span>
+              <tab.icon className={`w-4 h-4 shrink-0 ${activeTab === tab.id ? "text-[#e02344]" : ""}`} />
+              {tab.label}
             </button>
           ))}
         </div>

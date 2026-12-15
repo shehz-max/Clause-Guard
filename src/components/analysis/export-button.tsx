@@ -89,8 +89,8 @@ export function ExportButton({ document, analysis }: ExportButtonProps) {
       className={`
         inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium text-sm transition-all
         ${isComplete 
-          ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' 
-          : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-300 hover:text-emerald-600'
+          ? 'bg-[#e7f2ea] text-[#1e7a44] border border-[#e7f2ea]' 
+          : 'bg-white text-[#3d4450] border border-[#e2ded2] hover:border-[#e5b6bd] hover:text-[#1e7a44]'
         }
         ${isGenerating ? 'opacity-70 cursor-wait' : ''}
         ${!analysis ? 'opacity-50 cursor-not-allowed' : ''}

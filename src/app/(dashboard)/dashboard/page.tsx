@@ -1,175 +1,227 @@
 import { createClient } from "@/lib/supabase/server";
-import { ContractCard, Contract } from "@/components/dashboard/contract-card";
 import Link from "next/link";
-import { Plus, FileText, Shield, Activity, AlertCircle, RefreshCw, Sparkles } from "lucide-react";
-import { Suspense } from "react";
+import { FileText, ArrowRight } from "lucide-react";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-async function ContractList({ retryKey }: { retryKey: number }) {
+type Doc = {
+  id: string;
+  filename: string;
+  status: string;
+  created_at: string;
+  page_count?: number | null;
+};
+
+function statusPill(status: string) {
+  if (status === "analyzed")
+    return { label: "Ready", cls: "bg-[#e7f2ea] text-[#1e7a44]", dot: "bg-[#1e7a44]" };
+  if (status === "failed" || status === "error")
+    return { label: "Needs attention", cls: "bg-[#f7ecd4] text-[#9a6206]", dot: "bg-[#9a6206]" };
+  return { label: "Processing", cls: "bg-[#f4f2ec] text-[#5c6470]", dot: "bg-[#8a919d]" };
+}
+
+function when(iso: string) {
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ q?: string; status?: string }>;
+}) {
+  const { q = "", status = "all" } = (await searchParams) ?? {};
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  const { data: documents, error } = await (supabase
-    .from('documents') as any)
-    .select(`
-      id, filename, status, created_at,
-      analyses ( overall_risk_score, risk_level )
-    `)
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false });
-
-  const contracts = (documents as Contract[]) || [];
-
-  if (error) {
-    throw error;
+  let docs: Doc[] = [];
+  if (user) {
+    const { data } = await (supabase.from("documents") as any)
+      .select("id, filename, status, created_at, page_count")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+    docs = (data as Doc[]) || [];
   }
 
-  if (contracts.length === 0) {
-    return (
-      <div className="text-center py-12 sm:py-20 bg-white rounded-2xl border border-slate-200 px-4">
-        <div className="w-16 sm:w-20 h-16 sm:h-20 bg-slate-100 rounded-xl flex items-center justify-center mx-auto mb-6">
-          <FileText className="w-8 sm:w-10 h-8 sm:h-10 text-slate-400" />
+  const ready = docs.filter((d) => d.status === "analyzed").length;
+  const processing = docs.filter((d) => !["analyzed", "failed", "error"].includes(d.status)).length;
+  const attention = docs.filter((d) => ["failed", "error"].includes(d.status)).length;
+
+  const filtered = docs.filter((d) => {
+    if (q && !d.filename.toLowerCase().includes(q.toLowerCase())) return false;
+    if (status === "ready") return d.status === "analyzed";
+    if (status === "processing") return !["analyzed", "failed", "error"].includes(d.status);
+    if (status === "attention") return ["failed", "error"].includes(d.status);
+    return true;
+  });
+
+  const filters = [
+    { id: "all", label: "All contracts" },
+    { id: "ready", label: "Ready" },
+    { id: "processing", label: "Processing" },
+    { id: "attention", label: "Needs attention" },
+  ];
+
+  const stats = [
+    { label: "Contracts in workspace", value: docs.length, sub: docs.length === 1 ? "1 contract" : "Your contracts only" },
+    { label: "Ready to search", value: ready, sub: processing ? `${processing} still processing` : "All processed" },
+    { label: "Needs attention", value: attention, sub: attention ? "Processing failed, retry upload" : "Nothing flagged" },
+  ];
+
+  return (
+    <div className="max-w-6xl mx-auto pb-12">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+        <div>
+          <h1 className="text-4xl md:text-[42px] leading-[1.08] text-[#171b22]">Your contracts.</h1>
+          <p className="text-[#5c6470] mt-2 max-w-xl">
+            Ready to search. Every answer cites its clause, or refuses honestly.
+          </p>
         </div>
-        <h3 className="text-xl sm:text-2xl font-semibold text-slate-900 mb-3">No contracts yet</h3>
-        <p className="text-slate-500 mb-8 max-w-md mx-auto px-4">Upload your first legal document to get started with AI-powered analysis.</p>
-        <Link 
-          href="/upload" 
-          className="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold px-5 py-3 rounded-xl transition-all shadow-md hover:shadow-lg min-h-[48px]"
-        >
-          <Plus className="w-4 h-4" />
-          Upload Contract
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-      {contracts.map((contract) => (
-        <ContractCard key={contract.id} contract={contract} />
-      ))}
-    </div>
-  );
-}
-
-function LoadingContractList() {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="bg-white rounded-xl border border-[#e2e8f0] p-6 animate-pulse">
-          <div className="flex items-center justify-between mb-5">
-            <div className="w-12 h-12 bg-[#f1f5f9] rounded-lg" />
-            <div className="w-16 h-6 bg-[#f1f5f9] rounded-lg" />
-          </div>
-          <div className="h-5 bg-[#f1f5f9] rounded-lg w-3/4 mb-3" />
-          <div className="h-4 bg-[#f1f5f9] rounded-lg w-1/2" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ErrorFallback({ error, retry }: { error: Error; retry: () => void }) {
-  return (
-    <div className="bg-white rounded-xl border border-[#dc2626] p-8 text-center">
-      <div className="w-14 h-14 bg-[#fee2e2] rounded-full flex items-center justify-center mx-auto mb-5">
-        <AlertCircle className="w-7 h-7 text-[#dc2626]" />
-      </div>
-      <h3 className="text-lg font-semibold text-[#1e293b] mb-2">Unable to Load Contracts</h3>
-      <p className="text-[#64748b] mb-6 max-w-sm mx-auto">
-        {error.message?.includes('fetch') || error.message?.includes('network')
-          ? 'Unable to connect to the database. Please check your internet connection.'
-          : error.message || 'An unexpected error occurred.'}
-      </p>
-      <button
-        onClick={retry}
-        className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0d9488] text-white font-medium rounded-xl hover:bg-[#0f766e] transition-all shadow-md hover:shadow-lg"
-      >
-        <RefreshCw className="w-4 h-4" />
-        Try Again
-      </button>
-    </div>
-  );
-}
-
-export default async function DashboardPage() {
-  return (
-    <div className="min-h-screen pb-12">
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-8 sm:mb-10">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">Contract Dashboard</h1>
-              <p className="text-slate-500 mt-1">Manage and analyze your legal documents</p>
-            </div>
-            <Link 
-              href="/upload" 
-              className="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl transition-all shadow-md hover:shadow-lg w-fit min-h-[48px]"
-            >
-              <Sparkles className="w-4 h-4" />
-              New Analysis
-            </Link>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <div className="col-span-2 lg:col-span-1 bg-white rounded-xl p-4 sm:p-5 border border-slate-200">
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 sm:w-10 h-9 sm:h-10 bg-slate-100 rounded-lg flex items-center justify-center">
-                <FileText className="w-4 sm:w-5 h-4 sm:h-5 text-slate-500" />
-              </div>
-              <span className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Total</span>
-            </div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900">-</div>
-            <div className="text-xs sm:text-sm text-slate-500 mt-1">Contracts uploaded</div>
-          </div>
-
-          <div className="col-span-2 lg:col-span-1 bg-white rounded-xl p-4 sm:p-5 border border-slate-200">
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 sm:w-10 h-9 sm:h-10 bg-emerald-100 rounded-lg flex items-center justify-center">
-                <Shield className="w-4 sm:w-5 h-4 sm:h-5 text-emerald-600" />
-              </div>
-              <span className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Analyzed</span>
-            </div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900">-</div>
-            <div className="text-xs sm:text-sm text-slate-500 mt-1">Completed analysis</div>
-          </div>
-
-          <div className="col-span-2 lg:col-span-1 bg-white rounded-xl p-4 sm:p-5 border border-slate-200">
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 sm:w-10 h-9 sm:h-10 bg-amber-100 rounded-lg flex items-center justify-center">
-                <Activity className="w-4 sm:w-5 h-4 sm:h-5 text-amber-600" />
-              </div>
-              <span className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Processing</span>
-            </div>
-            <div className="text-2xl sm:text-3xl font-bold text-slate-900">-</div>
-            <div className="text-xs sm:text-sm text-slate-500 mt-1">In progress</div>
-          </div>
-
-          <Link href="/upload" className="col-span-2 lg:col-span-1 bg-gradient-to-br from-teal-600 to-teal-700 hover:from-teal-700 hover:to-teal-600 rounded-xl p-4 sm:p-5 text-white transition-all shadow-md hover:shadow-lg group">
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 sm:w-10 h-9 sm:h-10 bg-white/20 rounded-lg flex items-center justify-center group-hover:bg-white/30 transition-colors">
-                <Plus className="w-4 sm:w-5 h-4 sm:h-5" />
-              </div>
-            </div>
-            <div className="text-base sm:text-lg font-bold">New Analysis</div>
-            <div className="text-sm text-white/70 mt-1">Upload a contract</div>
+        <div className="flex items-center gap-3">
+          <Link href="/templates" className="cg-btn cg-btn-ghost">Templates</Link>
+          <Link href="/upload" className="cg-btn cg-btn-red">
+            Upload contract <ArrowRight className="arr w-4 h-4" />
           </Link>
         </div>
+      </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4 sm:mb-6">
-          <h2 className="text-lg sm:text-xl font-semibold text-slate-900">Recent Contracts</h2>
-          <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            All systems operational
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        {stats.map((s) => (
+          <div key={s.label} className="cg-card p-5">
+            <p className="text-sm text-[#5c6470]">{s.label}</p>
+            <p className="cg-serif text-[38px] leading-[1.1] mt-2 text-[#171b22]">{s.value}</p>
+            <p className="text-sm text-[#5c6470] mt-1">{s.sub}</p>
           </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter contracts">
+        {filters.map((f) => (
+          <Link
+            key={f.id}
+            href={f.id === "all" ? "/dashboard" : `/dashboard?status=${f.id}`}
+            className={`px-4 py-2 rounded-full text-sm font-medium border transition-all hover:-translate-y-px ${
+              status === f.id
+                ? "bg-[#0a0d12] text-[#f4f2ec] border-[#0a0d12]"
+                : "bg-white text-[#171b22] border-[#d8d3c6] hover:border-[#b9b2a0]"
+            }`}
+          >
+            {f.label}
+          </Link>
+        ))}
+        {q && (
+          <span className="px-4 py-2 rounded-full text-sm bg-[#fdf0f2] text-[#a30d26] border border-[#e5b6bd]">
+            Search: “{q}”
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+        <div className="cg-card overflow-hidden">
+          {filtered.length === 0 ? (
+            <div className="text-center py-16 px-6">
+              <div className="w-14 h-14 bg-[#f4f2ec] rounded-full flex items-center justify-center mx-auto mb-5">
+                <FileText className="w-6 h-6 text-[#8a919d]" />
+              </div>
+              <h2 className="text-2xl text-[#171b22] mb-2">
+                {docs.length === 0 ? "No contracts yet" : "Nothing matches"}
+              </h2>
+              <p className="text-[#5c6470] mb-7 max-w-md mx-auto">
+                {docs.length === 0
+                  ? "Upload your first PDF or DOCX contract, then ask it questions and get the governing clause with its citation."
+                  : "No contract matches this filter. Clear the search or pick another status."}
+              </p>
+              <Link href={docs.length === 0 ? "/upload" : "/dashboard"} className="cg-btn cg-btn-red">
+                {docs.length === 0 ? "Upload contract" : "Show all contracts"}
+                <ArrowRight className="arr w-4 h-4" />
+              </Link>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm min-w-[560px]">
+                <thead>
+                  <tr className="text-[#8a919d] border-b border-[#e2ded2]">
+                    <th className="font-medium px-5 py-3.5">Contract</th>
+                    <th className="font-medium px-3 py-3.5">Status</th>
+                    <th className="font-medium px-3 py-3.5">Updated</th>
+                    <th className="px-5 py-3.5" aria-label="Open" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((d) => {
+                    const pill = statusPill(d.status);
+                    return (
+                      <tr key={d.id} className="border-b border-[#e2ded2] last:border-0 hover:bg-[#faf8f2] transition-colors">
+                        <td className="px-5 py-4">
+                          <p className="font-semibold text-[#171b22] leading-snug">{d.filename}</p>
+                          <p className="text-xs text-[#8a919d] mt-0.5">
+                            {d.page_count ? `${d.page_count} pages · ` : ""}
+                            {d.filename.split(".").pop()?.toUpperCase()}
+                          </p>
+                        </td>
+                        <td className="px-3 py-4">
+                          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${pill.cls}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${pill.dot}`} />
+                            {pill.label}
+                          </span>
+                        </td>
+                        <td className="px-3 py-4 text-[#5c6470] whitespace-nowrap">{when(d.created_at)}</td>
+                        <td className="px-5 py-4 text-right">
+                          <Link
+                            href={`/contract/${d.id}`}
+                            className="font-semibold text-[#c8102e] hover:text-[#a30d26] whitespace-nowrap"
+                          >
+                            Open →
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
-        <Suspense fallback={<LoadingContractList />}>
-          <ContractList retryKey={0} />
-        </Suspense>
+        <aside className="cg-card p-5">
+          <h2 className="text-xl text-[#171b22]">Recent activity</h2>
+          <p className="text-sm text-[#5c6470] mt-1 mb-4">Latest in this workspace.</p>
+          {docs.length === 0 ? (
+            <p className="text-sm text-[#5c6470]">
+              Nothing yet. Upload a contract and its processing and answers will show here.
+            </p>
+          ) : (
+            <ul className="space-y-4">
+              {docs.slice(0, 5).map((d) => {
+                const pill = statusPill(d.status);
+                return (
+                  <li key={d.id} className="flex gap-3 text-sm">
+                    <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${pill.dot}`} />
+                    <span>
+                      <span className="text-[#171b22]">
+                        {d.status === "analyzed"
+                          ? `${d.filename} finished processing and is ready to search.`
+                          : ["failed", "error"].includes(d.status)
+                            ? `${d.filename} could not be processed.`
+                            : `${d.filename} is processing.`}
+                      </span>
+                      <span className="block text-xs text-[#8a919d] mt-0.5">{when(d.created_at)}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <Link href="/upload" className="cg-btn cg-btn-ghost sm mt-5">
+            Ask a contract <ArrowRight className="arr w-4 h-4" />
+          </Link>
+        </aside>
       </div>
     </div>
   );

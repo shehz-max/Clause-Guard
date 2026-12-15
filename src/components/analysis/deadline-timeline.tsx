@@ -6,18 +6,18 @@ import { Calendar, Clock, AlertTriangle, DollarSign, Bell, Flag, Download, Chevr
 import { format, differenceInDays, addDays, isPast, isFuture } from "date-fns";
 
 const categoryConfig: Record<string, { icon: any; color: string; bg: string; border: string; label: string }> = {
-  expiry: { icon: Clock, color: "text-red-600", bg: "bg-red-50", border: "border-red-200", label: "Expiry" },
+  expiry: { icon: Clock, color: "text-[#c8102e]", bg: "bg-[#fdf0f2]", border: "border-red-200", label: "Expiry" },
   renewal: { icon: Calendar, color: "text-blue-600", bg: "bg-blue-50", border: "border-blue-200", label: "Renewal" },
-  payment: { icon: DollarSign, color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-200", label: "Payment" },
-  notice: { icon: Bell, color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-200", label: "Notice" },
+  payment: { icon: DollarSign, color: "text-[#1e7a44]", bg: "bg-[#e7f2ea]", border: "border-[#e7f2ea]", label: "Payment" },
+  notice: { icon: Bell, color: "text-[#9a6206]", bg: "bg-[#f7ecd4]", border: "border-amber-200", label: "Notice" },
   milestone: { icon: Flag, color: "text-purple-600", bg: "bg-purple-50", border: "border-purple-200", label: "Milestone" },
-  other: { icon: Calendar, color: "text-slate-600", bg: "bg-slate-50", border: "border-slate-200", label: "Other" },
+  other: { icon: Calendar, color: "text-[#3d4450]", bg: "bg-[#f4f2ec]", border: "border-[#e2ded2]", label: "Other" },
 };
 
 const urgencyConfig: Record<string, { label: string; color: string; ring: string }> = {
-  high: { label: "Urgent", color: "bg-red-100 text-red-700 border-red-200", ring: "border-red-500" },
-  medium: { label: "Upcoming", color: "bg-amber-100 text-amber-700 border-amber-200", ring: "border-amber-500" },
-  low: { label: "Scheduled", color: "bg-emerald-100 text-emerald-700 border-emerald-200", ring: "border-emerald-500" },
+  high: { label: "Urgent", color: "bg-[#fdf0f2] text-red-700 border-red-200", ring: "border-red-500" },
+  medium: { label: "Upcoming", color: "bg-[#f7ecd4] text-[#9a6206] border-amber-200", ring: "border-[#9a6206]" },
+  low: { label: "Scheduled", color: "bg-[#e7f2ea] text-[#1e7a44] border-[#e7f2ea]", ring: "border-[#c8102e]" },
 };
 
 function getDaysRemaining(dateStr: string, type: string): number {
@@ -31,7 +31,7 @@ function getDaysRemaining(dateStr: string, type: string): number {
 function CountdownBadge({ daysRemaining }: { daysRemaining: number }) {
   if (daysRemaining < 0) {
     return (
-      <span className="text-xs font-medium px-2 py-1 bg-slate-100 text-slate-600 rounded-lg">
+      <span className="text-xs font-medium px-2 py-1 bg-[#f4f2ec] text-[#3d4450] rounded-lg">
         Past due
       </span>
     );
@@ -39,7 +39,7 @@ function CountdownBadge({ daysRemaining }: { daysRemaining: number }) {
   
   if (daysRemaining === 0) {
     return (
-      <span className="text-xs font-semibold px-2 py-1 bg-red-100 text-red-700 rounded-lg animate-pulse">
+      <span className="text-xs font-semibold px-2 py-1 bg-[#fdf0f2] text-red-700 rounded-lg animate-pulse">
         Today!
       </span>
     );
@@ -47,7 +47,7 @@ function CountdownBadge({ daysRemaining }: { daysRemaining: number }) {
   
   if (daysRemaining <= 7) {
     return (
-      <span className="text-xs font-semibold px-2 py-1 bg-red-100 text-red-700 rounded-lg">
+      <span className="text-xs font-semibold px-2 py-1 bg-[#fdf0f2] text-red-700 rounded-lg">
         {daysRemaining} day{daysRemaining !== 1 ? 's' : ''}
       </span>
     );
@@ -55,14 +55,14 @@ function CountdownBadge({ daysRemaining }: { daysRemaining: number }) {
   
   if (daysRemaining <= 30) {
     return (
-      <span className="text-xs font-medium px-2 py-1 bg-amber-100 text-amber-700 rounded-lg">
+      <span className="text-xs font-medium px-2 py-1 bg-[#f7ecd4] text-[#9a6206] rounded-lg">
         {daysRemaining} days
       </span>
     );
   }
   
   return (
-    <span className="text-xs font-medium px-2 py-1 bg-slate-100 text-slate-600 rounded-lg">
+    <span className="text-xs font-medium px-2 py-1 bg-[#f4f2ec] text-[#3d4450] rounded-lg">
       {daysRemaining} days
     </span>
   );
@@ -85,10 +85,10 @@ function DateCard({ date, index }: { date: any; index: number }) {
       transition={{ delay: index * 0.05 }}
       className={`p-4 rounded-xl border-2 transition-all hover:shadow-md ${
         date.urgency === 'high' 
-          ? 'bg-red-50/50 border-red-200 hover:border-red-300' 
+          ? 'bg-[#fdf0f2]/50 border-red-200 hover:border-red-300' 
           : date.urgency === 'medium'
-          ? 'bg-amber-50/50 border-amber-200 hover:border-amber-300'
-          : 'bg-white border-slate-200 hover:border-slate-300'
+          ? 'bg-[#f7ecd4]/50 border-amber-200 hover:border-amber-300'
+          : 'bg-white border-[#e2ded2] hover:border-[#d8d3c6]'
       }`}
     >
       <div className="flex items-start gap-4">
@@ -98,7 +98,7 @@ function DateCard({ date, index }: { date: any; index: number }) {
         
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <span className="font-semibold text-slate-900">{date.label}</span>
+            <span className="font-semibold text-[#171b22]">{date.label}</span>
             <span className={`text-xs font-medium px-2 py-1 rounded-lg ${urg.color}`}>
               {urg.label}
             </span>
@@ -110,7 +110,7 @@ function DateCard({ date, index }: { date: any; index: number }) {
               {formattedDate}
             </p>
             {date.description && (
-              <p className="text-xs text-slate-500 truncate max-w-[200px]">
+              <p className="text-xs text-[#5c6470] truncate max-w-[200px]">
                 {date.description}
               </p>
             )}
@@ -163,7 +163,7 @@ END:VCALENDAR`;
   return (
     <button
       onClick={handleExport}
-      className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-all"
+      className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#e2ded2] rounded-xl text-sm font-medium text-[#3d4450] hover:text-[#171b22] hover:border-[#d8d3c6] transition-all"
       title="Export to calendar"
     >
       <Download className="w-4 h-4" />
@@ -197,31 +197,31 @@ export function DeadlineTimeline({ keyDates }: { keyDates: any[] }) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.15 }}
-      className="bg-white border border-slate-200 rounded-2xl overflow-hidden"
+      className="bg-white border border-[#e2ded2] rounded-2xl overflow-hidden"
     >
       {/* Header */}
-      <div className="p-6 border-b border-slate-100">
+      <div className="p-6 border-b border-[#e2ded2]">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-100 to-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#e7f2ea] to-[#e7f2ea] border border-[#e7f2ea] flex items-center justify-center text-[#1e7a44]">
               <Calendar className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-slate-900">Key Dates & Deadlines</h2>
-              <p className="text-sm text-slate-500">{keyDates.length} time-sensitive items</p>
+              <h2 className="text-xl font-bold text-[#171b22]">Key Dates & Deadlines</h2>
+              <p className="text-sm text-[#5c6470]">{keyDates.length} time-sensitive items</p>
             </div>
           </div>
           
           <div className="flex items-center gap-4">
             {/* Status Badges */}
             {urgentCount > 0 && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-semibold border border-red-100">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#fdf0f2] text-[#c8102e] text-xs font-semibold border border-red-100">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 {urgentCount} urgent
               </div>
             )}
             {upcomingCount > 0 && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-600 text-xs font-semibold border border-amber-100">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f7ecd4] text-[#9a6206] text-xs font-semibold border border-[#f7ecd4]">
                 <Clock className="w-3.5 h-3.5" />
                 {upcomingCount} upcoming
               </div>
@@ -233,15 +233,15 @@ export function DeadlineTimeline({ keyDates }: { keyDates: any[] }) {
       </div>
 
       {/* Quick Stats Row */}
-      <div className="grid grid-cols-3 border-b border-slate-100">
+      <div className="grid grid-cols-3 border-b border-[#e2ded2]">
         {[
           { label: 'Renewals', count: keyDates.filter(d => d.category === 'renewal').length, color: 'text-blue-600' },
-          { label: 'Payments', count: keyDates.filter(d => d.category === 'payment').length, color: 'text-emerald-600' },
-          { label: 'Notices', count: keyDates.filter(d => d.category === 'notice').length, color: 'text-amber-600' },
+          { label: 'Payments', count: keyDates.filter(d => d.category === 'payment').length, color: 'text-[#1e7a44]' },
+          { label: 'Notices', count: keyDates.filter(d => d.category === 'notice').length, color: 'text-[#9a6206]' },
         ].map((stat, i) => (
-          <div key={i} className={`p-3 sm:p-4 text-center ${i > 0 ? 'border-l border-slate-100' : ''}`}>
+          <div key={i} className={`p-3 sm:p-4 text-center ${i > 0 ? 'border-l border-[#e2ded2]' : ''}`}>
             <div className={`text-xl sm:text-2xl font-bold ${stat.color}`}>{stat.count}</div>
-            <div className="text-xs sm:text-sm text-slate-500">{stat.label}</div>
+            <div className="text-xs sm:text-sm text-[#5c6470]">{stat.label}</div>
           </div>
         ))}
       </div>
@@ -254,8 +254,8 @@ export function DeadlineTimeline({ keyDates }: { keyDates: any[] }) {
       </div>
 
       {/* Footer */}
-      <div className="p-4 bg-slate-50 border-t border-slate-100 text-center">
-        <p className="text-xs text-slate-500">
+      <div className="p-4 bg-[#f4f2ec] border-t border-[#e2ded2] text-center">
+        <p className="text-xs text-[#5c6470]">
           Export dates to your calendar or set reminders for critical deadlines
         </p>
       </div>
