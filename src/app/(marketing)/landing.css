@@ -152,6 +152,11 @@
 .cg .ticker b{color:#ff5c74;font-weight:400}
 @keyframes cg-tick{to{transform:translateX(-50%)}}
 
+/* scroll reveal: visible by default; hidden only after JS opt-in */
+.cg .reveal{opacity:1;transform:none}
+.cg.js-reveal .reveal{opacity:0;transform:translateY(24px);transition:opacity .6s cubic-bezier(.2,.7,.2,1),transform .6s cubic-bezier(.2,.7,.2,1)}
+.cg.js-reveal .reveal.visible{opacity:1;transform:none;animation:none}
+
 /* paper sections */
 .cg .paper{background:var(--paper);color:var(--txt)}
 .cg .wrap{max-width:1440px;margin:0 auto;padding:0 48px}
@@ -274,9 +279,9 @@
 .cg .final .fine-line{text-align:center}
 .cg footer{background:var(--ink);color:var(--mut);border-top:1px solid var(--line);padding:64px 48px 34px}
 .cg .foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:50px;max-width:1440px;margin:0 auto}
-.cg .foot-grid .ft{font-size:15px;font-weight:700;color:var(--paper);margin:0 0 18px}
-.cg .foot-grid nav a{display:block;padding:6px 0;color:#c6ccd6;font-size:15px;transition:color .2s,transform .2s}
-.cg .foot-grid nav a:hover{color:#fff;transform:translateX(3px)}
+.cg .foot-grid .ft,.cg .foot-grid .foot-h{font-size:15px;font-weight:700;color:var(--paper);margin:0 0 18px}
+.cg .foot-grid nav a,.cg .foot-grid>div>a{display:block;padding:6px 0;color:#c6ccd6;font-size:15px;transition:color .2s,transform .2s}
+.cg .foot-grid nav a:hover,.cg .foot-grid>div>a:hover{color:#fff;transform:translateX(3px)}
 .cg .foot-brand p{margin-top:18px;font-size:14.5px;line-height:1.65;color:var(--mut);max-width:320px}
 .cg .disclaimer{max-width:1440px;margin:44px auto 0;font-size:13.5px;line-height:1.65;color:var(--mut)}
 .cg footer .fine{max-width:1440px;margin:20px auto 0;padding-top:24px;border-top:1px solid var(--line);
@@ -351,4 +356,56 @@
   .cg *, .cg *::before, .cg *::after{transition:none!important;animation:none!important}
   .cg h1 .line>span{transform:none}
   .cg .ticker .track{transform:none}
+}
+
+.cg .ticker .track span{margin-right:56px}
+@media(max-width:560px){
+  .cg header{gap:12px;padding:0 16px}
+  .cg .btnSplit{padding:10px 14px;font-size:13px}
+  .cg .hero-grid{padding:36px 18px 0;gap:36px}
+  .cg h1{font-size:40px;line-height:1.14}
+  .cg h1 .line{overflow:visible}
+  .cg h1 .line>span{transform:none;animation:none}
+  .cg .sub{font-size:16px;margin-top:20px}
+  .cg .cta-row{flex-direction:column;align-items:stretch}
+  .cg .cta-row .btn{justify-content:center;width:100%}
+  .cg .chips{gap:8px}
+  .cg .chip{padding:8px 12px;font-size:12.5px}
+  .cg .doc-head{padding:12px 14px}
+  .cg .clause{grid-template-columns:42px 1fr;padding-right:14px}
+  .cg .clause .no{padding-left:10px;font-size:11px}
+  .cg .clause .ct{font-size:16.5px}
+  .cg .clause p{font-size:13.5px;line-height:1.55}
+  .cg .searchbar{margin-top:-18px}
+  .cg .searchbar .q{padding:13px 14px}
+  .cg .searchbar .typed{font-size:16px}
+  .cg .askbtn{padding:0 18px;font-size:15px}
+  .cg .answer{padding:20px 18px 18px;margin-top:22px}
+  .cg .answer .a{font-size:22px}
+  .cg .stamp{right:10px;font-size:11px;padding:5px 9px}
+  .cg .wrap{padding:0 18px}
+  .cg .proof{grid-template-columns:1fr;padding:36px 0 0}
+  .cg .proof>div{border-left:0;border-top:1px solid #d8d3c6;padding:26px 2px 28px}
+  .cg .proof>div:first-child{border-top:0}
+  .cg .proof h3{font-size:24px}
+  .cg section.blk{padding:56px 0}
+  .cg .how-head h2,.cg .faq-side h2{font-size:38px}
+  .cg .how-col{padding:30px 0}
+  .cg .how-col .visual{padding:18px}
+  .cg .trust-grid h2,.cg .proofby h2,.cg .notfor h2{font-size:34px}
+  .cg .compare .guess,.cg .compare .ours{font-size:18px}
+  .cg .refuse-card{padding:26px 20px}
+  .cg .faq-card{padding:24px 20px}
+  .cg details{padding:22px 2px}
+  .cg details:hover{padding-left:2px}
+  .cg .stack div{flex-direction:column;gap:4px}
+  .cg .stack span{text-align:left}
+  .cg .final{padding:84px 18px 76px}
+  .cg .final h2{font-size:38px}
+  .cg footer{padding:44px 18px 28px}
+  .cg .foot-grid{grid-template-columns:1fr 1fr;gap:30px 20px}
+  .cg .foot-brand{grid-column:1/-1}
+  .cg .disclaimer{margin-top:34px}
+  .cg footer .fine{flex-direction:column;gap:10px}
+  .cg .legal .wrap{padding-top:44px}
 }

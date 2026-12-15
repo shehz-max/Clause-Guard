@@ -1,9 +1,11 @@
 import "./landing.css";
 import { HeroSample } from "./sample-contract";
+import { RevealObserver } from "./reveal";
 
 export default function MarketingPage() {
   return (
     <>
+<RevealObserver />
 <main id="main">
 <div className="hero">
   <HeroSample />
@@ -159,7 +161,7 @@ export default function MarketingPage() {
   <div><p className="foot-h">Product</p><a href="#how">How it works</a><a href="#trust">Trust</a><a href="#faq">FAQ</a><a href="#demo">Request a demo</a></div>
   <div><p className="foot-h">Read</p><a href="#sample">Sample contract</a><a href="#product">Citation, explained</a><a href="#trust">Why it refuses</a><a href="#proof">Who built it</a></div>
   <div><p className="foot-h">Account</p><a href="mailto:shehzad.akhtar124@gmail.com?subject=ClauseGuard%20demo%20request&amp;body=Hi%20Shehzad%2C%0A%0AI%27d%20like%20a%20ClauseGuard%20demo.%0A%0AName%3A%0AOrganisation%3A%0ADocument%20types%20I%20work%20with%3A%0A">Request a demo</a><a href="https://github.com/shehz-max/Clause-Guard" rel="noopener">GitHub</a><a href="https://www.linkedin.com/in/shehzad-akhter-dev" rel="noopener">LinkedIn</a><a href="mailto:shehzad.akhtar124@gmail.com">Contact</a></div>
-  </div><p className="fine" style={{ padding: "0 48px" }}>ClauseGuard is not a law firm and does not provide legal advice. Always have qualified counsel review contracts before signing.</p><div className="fine"><span>Sample data on this page. Not legal advice.</span><span>Built by Shehzad Akhtar · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></span></div></footer>
+  </div><p className="disclaimer">ClauseGuard is not a law firm and does not provide legal advice. Always have qualified counsel review contracts before signing.</p><div className="fine"><span>Sample data on this page. Not legal advice.</span><span>Built by Shehzad Akhtar · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></span></div></footer>
 
 
     </>
