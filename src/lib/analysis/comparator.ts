@@ -1,6 +1,6 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
-import { createClient } from '../supabase/server';
+import { createAdminClient } from '../supabase/server';
 
 export interface BestPracticeComparison {
   topic: string;
@@ -23,7 +23,7 @@ function calculateAlignmentConfidence(alignment: string): number {
 }
 
 export async function compareWithBestPractices(chunks: any[]): Promise<BestPracticeComparison[]> {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const { data: bpsData } = await (supabase.from('knowledge_base') as any)
     .select('title, content, metadata')
     .eq('category', 'best_practice')

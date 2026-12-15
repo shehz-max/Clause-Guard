@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { AppError } from '@/lib/errors';
+import { requireUser, UUID_REGEX } from '@/lib/auth/require-user';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -10,26 +11,20 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { user, errorResponse } = await requireUser();
+    if (errorResponse) return errorResponse;
     const { id } = await params;
-    
-    if (!id) {
-      throw new AppError('Contract ID is required', 'MISSING_ID', 400);
-    }
-
-    // Validate UUID format
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
+    if (!id || !UUID_REGEX.test(id)) {
       throw new AppError('Invalid contract ID format', 'INVALID_ID', 400);
     }
-
     const supabase = createAdminClient();
-
-    // First check if the contract exists
-    const { data: document, error: fetchError } = await supabase
-      .from('documents')
+    // Ownership-scoped lookup: another account's contract is a 404.
+    const { data: document, error: fetchError } = await (supabase
+      .from('documents') as any)
       .select('id, filename')
       .eq('id', id)
-      .single();
+      .eq('user_id', user.id)
+      .maybeSingle();
 
     if (fetchError || !document) {
       throw new AppError('Contract not found', 'NOT_FOUND', 404);
@@ -55,10 +50,11 @@ export async function DELETE(
       .eq('document_id', id);
 
     // Finally delete the document
-    const { error: deleteError } = await supabase
-      .from('documents')
+    const { error: deleteError } = await (supabase
+      .from('documents') as any)
       .delete()
-      .eq('id', id);
+      .eq('id', id)
+      .eq('user_id', user.id);
 
     if (deleteError) {
       console.error('Delete contract error:', deleteError);
@@ -96,12 +92,12 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { user, errorResponse } = await requireUser();
+    if (errorResponse) return errorResponse;
     const { id } = await params;
-    
-    if (!id) {
-      throw new AppError('Contract ID is required', 'MISSING_ID', 400);
+    if (!id || !UUID_REGEX.test(id)) {
+      throw new AppError('Invalid contract ID format', 'INVALID_ID', 400);
     }
-
     const supabase = createAdminClient();
 
     const { data: document, error } = await (supabase
@@ -122,7 +118,8 @@ export async function GET(
         )
       `)
       .eq('id', id)
-      .single();
+      .eq('user_id', user.id)
+      .maybeSingle();
 
     if (error || !document) {
       throw new AppError('Contract not found', 'NOT_FOUND', 404);

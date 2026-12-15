@@ -1,28 +1,22 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/server';
+import { requireUser, UUID_REGEX } from '@/lib/auth/require-user';
 import { AppError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: Request) {
   try {
-    const { id } = await params;
-    
-    if (!id) {
-      throw new AppError('Contract ID is required', 'MISSING_ID', 400);
-    }
-
-    // Validate UUID format
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
+    const { user, errorResponse } = await requireUser();
+    if (errorResponse) return errorResponse;
+    // This route has no [id] segment; the id arrives as ?id= (the old
+    // params destructure always 400'd).
+    const id = new URL(request.url).searchParams.get('id');
+    if (!id || !UUID_REGEX.test(id)) {
       throw new AppError('Invalid contract ID format', 'INVALID_ID', 400);
     }
-
-    const supabase = await createClient();
+    const supabase = createAdminClient();
 
     // Get document with analysis
     const { data: document, error: docError } = await (supabase
@@ -42,13 +36,14 @@ export async function GET(
         )
       `)
       .eq('id', id)
-      .single();
+      .eq('user_id', user.id)
+      .maybeSingle();
 
     if (docError) {
       if (docError.code === 'PGRST116') {
         throw new AppError('Contract not found', 'NOT_FOUND', 404);
       }
-      throw new AppError(docError.message, 'DATABASE_ERROR', 500);
+      throw new AppError('Database error', 'DATABASE_ERROR', 500);
     }
 
     if (!document) {

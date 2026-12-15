@@ -34,13 +34,15 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const isAuthPage = request.nextUrl.pathname.startsWith('/auth')
-  const isDashboard = request.nextUrl.pathname.startsWith('/dashboard')
-  const isPublicRoute = 
-    request.nextUrl.pathname === '/' ||
-    request.nextUrl.pathname.startsWith('/api') ||
-    request.nextUrl.pathname.startsWith('/auth/callback')
+  // Containment (15 Dec 2026): every app surface requires a session,
+  // not only /dashboard. API routes additionally enforce requireUser()
+  // + ownership in-handler; the proxy is defence in depth, not the gate.
+  const protectedPrefixes = ['/dashboard', '/upload', '/contract', '/templates', '/settings']
+  const isProtected = protectedPrefixes.some((prefix) =>
+    request.nextUrl.pathname.startsWith(prefix)
+  )
 
-  if (!user && isDashboard && !isAuthPage) {
+  if (!user && isProtected && !isAuthPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'
     return NextResponse.redirect(url)

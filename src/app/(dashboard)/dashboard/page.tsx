@@ -8,13 +8,16 @@ export const dynamic = 'force-dynamic';
 
 async function ContractList({ retryKey }: { retryKey: number }) {
   const supabase = await createClient();
-  
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+
   const { data: documents, error } = await (supabase
     .from('documents') as any)
     .select(`
       id, filename, status, created_at,
       analyses ( overall_risk_score, risk_level )
     `)
+    .eq('user_id', user.id)
     .order('created_at', { ascending: false });
 
   const contracts = (documents as Contract[]) || [];

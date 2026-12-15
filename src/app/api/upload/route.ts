@@ -6,12 +6,18 @@ import { createEmbeddings } from '@/lib/rag/embeddings'
 import { v4 as uuidv4 } from 'uuid'
 import { runAnalysisPipeline } from '@/lib/analysis/pipeline'
 import { waitUntil } from '@vercel/functions'
-import { checkRateLimit, getClientIP, getSecurityHeaders, RateLimitExceededError } from '@/lib/rate-limit'
+import { checkRateLimit, getClientIP } from '@/lib/rate-limit'
+import { requireUser } from '@/lib/auth/require-user'
+import { EMBEDDING_DIMENSION } from '@/lib/gemini'
 
 export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   try {
+    // Containment/P0: upload requires a session and stamps the owner.
+    const { user, errorResponse } = await requireUser()
+    if (errorResponse) return errorResponse
+
     // Rate limiting
     const ip = getClientIP(request)
     const { allowed, resetIn } = checkRateLimit(`${ip}:upload`, { windowMs: 60000, maxRequests: 10 })
@@ -34,18 +40,19 @@ export async function POST(request: NextRequest) {
 
     // Validate file type
     const extension = getFileExtension(file.name)
-    if (!['pdf', 'docx', 'doc'].includes(extension)) {
+    if (!['pdf', 'docx'].includes(extension)) {
       return NextResponse.json(
         { error: 'Invalid file type. Only PDF and DOCX files are supported.' },
         { status: 400 }
       )
     }
 
-    // Check file size (50MB limit)
-    const maxSize = 50 * 1024 * 1024
+    // Honest cap: the pipeline cannot process 50MB inside the function
+    // window. 10MB provisional until staging proves a higher cap.
+    const maxSize = 10 * 1024 * 1024
     if (file.size > maxSize) {
       return NextResponse.json(
-        { error: 'File too large. Maximum size is 50MB.' },
+        { error: 'File too large. Maximum size is 10MB.' },
         { status: 400 }
       )
     }
@@ -68,6 +75,16 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Reject scanned/empty/tiny documents up front: zero-chunk
+    // "success" is a dead end, not a processed contract.
+    const extractedText = (parsedDoc.text || '').trim()
+    if (extractedText.length < 400) {
+      return NextResponse.json(
+        { error: 'Could not read enough text from this file. Scanned or empty documents are not supported yet; please upload a text-based PDF or DOCX.' },
+        { status: 400 }
+      )
+    }
+
     // Create document record
     const documentId = uuidv4()
     const { error: docError } = await (supabase.from('documents') as any).insert({
@@ -78,6 +95,7 @@ export async function POST(request: NextRequest) {
       raw_text: parsedDoc.text,
       page_count: parsedDoc.pageCount,
       status: 'processing',
+      user_id: user.id,
     })
 
     if (docError) {
@@ -105,9 +123,25 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    if (!chunks || chunks.length === 0) {
+      await (supabase.from('documents') as any).delete().eq('id', documentId)
+      return NextResponse.json(
+        { error: 'Could not extract readable clauses from this file.' },
+        { status: 400 }
+      )
+    }
+
     // Generate embeddings for chunks
     const chunkContents = chunks.map(c => c.content)
     const embeddings = await createEmbeddings(chunkContents)
+    // Dimension guard: never write vectors the database cannot search.
+    if (embeddings.some((e) => !Array.isArray(e) || e.length !== EMBEDDING_DIMENSION)) {
+      await (supabase.from('documents') as any).delete().eq('id', documentId)
+      return NextResponse.json(
+        { error: 'Embedding configuration mismatch. Upload is paused until this is fixed.' },
+        { status: 503 }
+      )
+    }
 
     // Insert chunks with embeddings
     const chunkRecords = chunks.map((chunk, index) => ({
@@ -126,14 +160,11 @@ export async function POST(request: NextRequest) {
 
     if (chunksError) {
       console.error('Error inserting chunks:', chunksError)
-      // Update document status to error
-      await (supabase
-        .from('documents') as any)
-        .update({ status: 'error', error_message: 'Failed to process chunks: ' + (chunksError.message || JSON.stringify(chunksError)) })
-        .eq('id', documentId)
-      
+      // No orphan rows: a failed upload leaves nothing behind.
+      await (supabase.from('documents') as any).delete().eq('id', documentId)
+
       return NextResponse.json(
-        { error: 'Failed to process document chunks: ' + chunksError.message, details: chunksError },
+        { error: 'Failed to process document chunks. Please try again.' },
         { status: 500 }
       )
     }

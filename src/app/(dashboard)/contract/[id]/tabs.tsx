@@ -15,13 +15,7 @@ const RiskTable = dynamic(() => import("@/components/analysis/risk-table").then(
 const ClauseAccordion = dynamic(() => import("@/components/analysis/clause-accordion").then(m => m.ClauseAccordion), { loading: panelLoading });
 const ChatInterface = dynamic(() => import("@/components/chat/chat-interface").then(m => m.ChatInterface), { loading: panelLoading });
 const DocumentViewer = dynamic(() => import("@/components/analysis/document-viewer").then(m => m.DocumentViewer), { loading: panelLoading });
-const PlainEnglishPanel = dynamic(() => import("@/components/analysis/plain-english-panel").then(m => m.PlainEnglishPanel), { loading: panelLoading });
-const RiskComparison = dynamic(() => import("@/components/analysis/risk-comparison").then(m => m.RiskComparison), { loading: panelLoading });
-const LegalPrecedentPanel = dynamic(() => import("@/components/analysis/legal-precedent-panel").then(m => m.LegalPrecedentPanel), { loading: panelLoading });
-const CollaborationPanel = dynamic(() => import("@/components/analysis/collaboration-panel").then(m => m.CollaborationPanel), { loading: panelLoading });
-const MultiLanguagePanel = dynamic(() => import("@/components/analysis/multi-language-panel").then(m => m.MultiLanguagePanel), { loading: panelLoading });
-const CustomKBPanel = dynamic(() => import("@/components/analysis/custom-kb-panel").then(m => m.CustomKBPanel), { loading: panelLoading });
-import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle, BookOpen, AlignLeft, GitCompare, Scale, Users, Languages, Brain, Building } from "lucide-react";
+import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle, BookOpen } from "lucide-react";
 
 export function ContractTabs({ document, analysis, allDocuments = [] }: { document: any, analysis: any, allDocuments?: any[] }) {
   const [activeTab, setActiveTab] = useState("summary");
@@ -41,17 +35,13 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
     return () => window.removeEventListener('citation-click', handleCitationClick as EventListener);
   }, []);
 
+  // Containment (15 Dec 2026): mock/theatre tabs cut. Only real,
+  // data-backed surfaces remain until each feature passes its own gate.
   const tabs = [
     { id: "summary", label: "Summary", icon: FileText },
     { id: "risks", label: "Risks", icon: ShieldAlert },
     { id: "clauses", label: "Clauses", icon: FileCheck },
-    { id: "plain-english", label: "Plain English", icon: AlignLeft },
-    { id: "compare", label: "Compare", icon: GitCompare },
-    { id: "precedents", label: "Precedents", icon: Scale },
     { id: "document", label: "Document", icon: BookOpen },
-    { id: "collaborate", label: "Collaborate", icon: Users },
-    { id: "translate", label: "Translate", icon: Languages },
-    { id: "custom-kb", label: "Custom KB", icon: Brain },
     { id: "chat", label: "AI Chat", icon: MessageSquare },
   ];
 
@@ -143,21 +133,6 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
               />
             </motion.div>
           )}
-          {activeTab === "plain-english" && (
-            <motion.div key="plain-english" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <PlainEnglishPanel clauses={analysis?.clause_analyses || []} />
-            </motion.div>
-          )}
-          {activeTab === "compare" && (
-            <motion.div key="compare" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <RiskComparison documents={allDocuments} currentAnalysis={analysis} />
-            </motion.div>
-          )}
-          {activeTab === "precedents" && (
-            <motion.div key="precedents" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <LegalPrecedentPanel risks={analysis?.risks || []} />
-            </motion.div>
-          )}
           {activeTab === "document" && (
             <motion.div key="document" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
               <DocumentViewer 
@@ -166,21 +141,6 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
                 activeCitationIndex={activeCitationIndex}
                 onCitationIndexChange={(index) => setActiveCitationIndex(index)}
               />
-            </motion.div>
-          )}
-          {activeTab === "collaborate" && (
-            <motion.div key="collaborate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full p-4 sm:p-6 lg:p-8">
-              <CollaborationPanel documentId={document?.id} documentName={document?.filename} chunks={document?.chunks} />
-            </motion.div>
-          )}
-          {activeTab === "translate" && (
-            <motion.div key="translate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <MultiLanguagePanel clauses={analysis?.clause_analyses || []} />
-            </motion.div>
-          )}
-          {activeTab === "custom-kb" && (
-            <motion.div key="custom-kb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <CustomKBPanel />
             </motion.div>
           )}
           {activeTab === "chat" && (
