@@ -4,6 +4,7 @@ import { processRagQuery } from '../../../lib/rag/retriever';
 import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/server';
+import { requireUser, getOwnedDocument, notFoundResponse, UUID_REGEX } from '@/lib/auth/require-user';
 
 // Allow streaming responses up to 60 seconds (quality model needs more time)
 export const maxDuration = 60;
@@ -29,6 +30,9 @@ export async function POST(req: Request) {
       )
     }
 
+    const { user, errorResponse } = await requireUser();
+    if (errorResponse) return errorResponse;
+
     const body = await req.json();
     const { messages, documentId } = body;
     
@@ -40,11 +44,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Document ID is required' }, { status: 400 });
     }
 
-    // Validate documentId format
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(documentId)) {
+    if (!UUID_REGEX.test(documentId)) {
       return NextResponse.json({ error: 'Invalid document ID format' }, { status: 400 });
     }
+
+    // Ownership gate before any read/write on this document.
+    const owned = await getOwnedDocument(user.id, documentId);
+    if (!owned) return notFoundResponse();
 
     const supabase = createAdminClient();
 
@@ -69,6 +75,7 @@ export async function POST(req: Request) {
     console.log(`[AI Copilot] Step 1: Running RAG context retrieval...`);
     let promptContext = '';
     let citationMap: Record<string, any> = {};
+    let refusal: string | null = null;
     
     try {
       const ragResult = await Promise.race([
@@ -80,10 +87,28 @@ export async function POST(req: Request) {
       
       promptContext = ragResult.promptContext;
       citationMap = ragResult.citationMap;
+      refusal = ragResult.refusal;
       console.log(`[AI Copilot] Step 1 complete - ${Object.keys(citationMap).length} citations`);
     } catch (ragError: any) {
+      // Fail closed: retrieval failure is a refusal, never a
+      // general-knowledge guess about the user's contract.
       console.error('[AI Copilot] RAG pipeline error:', ragError.message);
-      promptContext = 'Context retrieval failed. Please answer based on general knowledge.';
+      refusal = 'retrieval_failed';
+    }
+
+    if (refusal || !promptContext) {
+      const refusalText = refusal === 'retrieval_failed'
+        ? 'I could not search this contract just now, so I will not guess. Please try again in a moment.'
+        : 'NOT IN DOCUMENT: this contract does not contain information that answers that question.';
+      await supabase.from('chat_messages').insert({
+        document_id: documentId,
+        role: 'assistant',
+        content: refusalText,
+      });
+      // AI SDK data-stream protocol: one text part.
+      return new Response(`0:${JSON.stringify(refusalText)}\n`, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Refusal': refusal || 'not_in_document' },
+      });
     }
 
     // Build system prompt
@@ -98,7 +123,7 @@ CORE GUIDELINES:
 4. When asked about risks, provide actionable negotiation language — not just observations.
 5. Use plain English. Your user may not be a lawyer.
 6. Structure your answers with clear headings when the response is long.
-7. If General Legal Knowledge Base (KB) items are provided, use them to contextualize best practices — but clearly distinguish them from the actual contract.
+7. Answer only from the DOCUMENT CONTEXT. Never use general legal knowledge as a substitute for a missing clause.
 
 CONTEXT:
 ${promptContext}
@@ -115,11 +140,26 @@ ${promptContext}
       model: model,
       system: systemPrompt,
       messages: messages,
+      temperature: 0.1,
+      onFinish: async ({ text }) => {
+        const { error } = await supabase.from('chat_messages').insert({
+          document_id: documentId,
+          role: 'assistant',
+          content: text,
+        });
+        if (error) console.error('Failed to save assistant message:', error);
+      },
     });
 
     console.log(`[AI Copilot] Step 3: Streaming response (${Date.now() - startTime}ms elapsed)`);
     
-    return result.toDataStreamResponse();
+    const citationHeader = Buffer.from(JSON.stringify(
+      Object.fromEntries(Object.entries(citationMap).map(([k, v]: [string, any]) => [k, {
+        chunk_id: v.id, page_number: v.page_number, clause_title: v.clause_title,
+        char_start: v.char_start, char_end: v.char_end,
+      }]))
+    )).toString('base64');
+    return result.toDataStreamResponse({ headers: { 'X-Citation-Map': citationHeader } });
 
   } catch (error: any) {
     console.error('--- Chat API Error Log ---');
@@ -130,8 +170,7 @@ ${promptContext}
     
     // Return error as JSON (not streaming)
     return NextResponse.json({ 
-      error: 'The AI Copilot is temporarily over-capacity. Please try again.',
-      details: error.message 
+      error: 'The AI Copilot is temporarily unavailable. Please try again.'
     }, { status: 500 });
   }
 }
@@ -139,12 +178,16 @@ ${promptContext}
 // GET endpoint to retrieve chat history for a document
 export async function GET(req: Request) {
   try {
+    const { user, errorResponse } = await requireUser();
+    if (errorResponse) return errorResponse;
     const { searchParams } = new URL(req.url);
     const documentId = searchParams.get('documentId');
 
-    if (!documentId) {
+    if (!documentId || !UUID_REGEX.test(documentId)) {
       return NextResponse.json({ error: 'Document ID is required' }, { status: 400 });
     }
+    const owned = await getOwnedDocument(user.id, documentId);
+    if (!owned) return notFoundResponse();
 
     const supabase = createAdminClient();
     

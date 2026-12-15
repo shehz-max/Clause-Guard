@@ -1,4 +1,4 @@
-import { createClient } from '../supabase/server';
+import { createAdminClient } from '../supabase/server';
 import { summarizeContract, getOverallSummaryConfidence } from './summarizer';
 import { detectRisks, getOverallRiskConfidence } from './risk-detector';
 import { analyzeClauses, getOverallClauseConfidence } from './clause-analyzer';
@@ -67,7 +67,10 @@ function calculateOverallConfidence(result: Partial<AnalysisResult>): number {
 }
 
 export async function runAnalysisPipeline(documentId: string): Promise<any> {
-  const supabase = await createClient();
+  // Internal pipeline: entry points (upload/analyze) already enforced
+  // authentication + ownership. Admin client so status updates are not
+  // silently blocked by RLS in a background task.
+  const supabase = createAdminClient();
 
   try {
     // 1. Fetch document
@@ -145,20 +148,10 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
       };
       
     } catch (analysisError: any) {
+      // Honest failure: no invented score, no "analyzed" status.
+      // The outer catch marks the document error with the reason.
       console.error('[Analysis] One or more analysis tasks failed:', analysisError.message);
-      analysisResult = {
-        summary: analysisError.message.includes('summary') ? 'Analysis incomplete' : doc.raw_text.substring(0, 500) + '...',
-        summary_confidence: 0,
-        risks: [],
-        risks_with_negotiation: [],
-        clause_analyses: [],
-        clause_confidence: 0,
-        best_practice_comparisons: [],
-        benchmark_score: 0,
-        key_dates: [],
-        score: 50,
-        risk_level: 'Medium',
-      };
+      throw new Error('Analysis failed. Please retry analysis for this contract.');
     }
 
     // 4. Calculate overall confidence

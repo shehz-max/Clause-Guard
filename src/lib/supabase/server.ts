@@ -57,12 +57,14 @@ export async function checkDatabaseHealth() {
     const { data, error } = await supabase.from('documents').select('id').limit(1)
     
     if (error) {
-      return { healthy: false, error: error.message }
+      console.error('DB health check failed:', error.message)
+      return { healthy: false, error: 'database unavailable' }
     }
     
     return { healthy: true, error: null }
   } catch (error: any) {
-    return { healthy: false, error: error.message }
+    console.error('DB health check failed:', error.message)
+      return { healthy: false, error: 'database unavailable' }
   }
 }
 

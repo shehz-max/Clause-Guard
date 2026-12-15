@@ -7,13 +7,16 @@ import Link from "next/link";
 
 export default async function ContractDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return notFound();
   const { id } = await params;
-  
+
   const { data: documentData, error } = await (supabase
     .from('documents') as any)
     .select(`*, analyses(*), chunks(*)`)
     .eq('id', id)
-    .single();
+    .eq('user_id', user.id)
+    .maybeSingle();
   
   const doc = (documentData as any);
 
@@ -23,7 +26,7 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
   const { data: allDocuments } = await (supabase
     .from('documents') as any)
     .select(`id, filename, created_at, analyses(overall_risk_score)`)
-    .eq('user_id', doc.user_id)
+    .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(20);
 
