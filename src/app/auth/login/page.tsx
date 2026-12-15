@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient as createSupabaseClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -17,6 +17,13 @@ export default function LoginPage() {
   const router = useRouter()
   const supabase = createSupabaseClient()
 
+  // Message from an expired/invalid email link redirect (callback route).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const linkError = params.get('error')
+    if (linkError) setError(linkError)
+  }, [])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
@@ -29,7 +36,11 @@ export default function LoginPage() {
       })
 
       if (error) {
-        setError(error.message)
+        setError(
+          error.message.toLowerCase().includes('email not confirmed')
+            ? 'Your email is not confirmed yet. Use the link in your invite or confirmation email, or reset your password below.'
+            : 'Invalid email or password. If this account was set up for you, use Forgot password below to set a new one.'
+        )
       } else {
         router.push('/dashboard')
         router.refresh()
@@ -110,6 +121,12 @@ export default function LoginPage() {
               </div>
             </div>
 
+            <div className="text-right">
+              <Link href="/auth/forgot" className="text-[#0F766E] hover:text-[#0D9488] text-sm font-medium transition-colors">
+                Forgot password?
+              </Link>
+            </div>
+
             <motion.button
               type="submit"
               disabled={loading}
@@ -130,9 +147,9 @@ export default function LoginPage() {
 
           <div className="mt-6 text-center">
             <p className="text-[#64748B] text-sm">
-              Don&apos;t have an account?{' '}
+              No account yet? ClauseGuard is invite-only.{' '}
               <Link href="/auth/signup" className="text-[#0F766E] hover:text-[#0D9488] font-medium transition-colors">
-                Sign up
+                Request access
               </Link>
             </p>
           </div>

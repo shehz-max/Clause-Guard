@@ -48,7 +48,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  if (user && isAuthPage) {
+  // Recovery/invite links arrive with a session and must reach
+  // set-password; bouncing them to the dashboard would strand the
+  // user with a password they never chose.
+  const isSetPassword = request.nextUrl.pathname.startsWith('/auth/set-password')
+  if (user && isAuthPage && !isSetPassword) {
     const url = request.nextUrl.clone()
     url.pathname = '/dashboard'
     return NextResponse.redirect(url)
