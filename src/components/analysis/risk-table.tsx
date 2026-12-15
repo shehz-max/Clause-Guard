@@ -186,8 +186,8 @@ export function RiskTable({ risks }: { risks: any[] }) {
         <div className="w-16 h-16 rounded-2xl bg-[#e7f2ea] flex items-center justify-center mb-5">
           <Info className="w-8 h-8 text-[#1e7a44]" />
         </div>
-        <h3 className="text-xl font-semibold text-[#171b22] mb-2">No Significant Risks Found</h3>
-        <p className="text-[#5c6470] max-w-sm">This contract aligns well with standard legal safety protocols.</p>
+        <h3 className="text-xl font-semibold text-[#171b22] mb-2">No risks flagged</h3>
+        <p className="text-[#5c6470] max-w-sm">The analysis completed and flagged no risks in the sections reviewed. That is not a guarantee the contract is safe; ask the contract directly to verify a clause.</p>
       </div>
     );
   }

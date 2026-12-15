@@ -158,14 +158,16 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
     const overallConfidence = calculateOverallConfidence(analysisResult);
     analysisResult.overall_confidence = overallConfidence;
 
-    // 5. Save analysis to database
+    // 5. Save analysis to database. Replace any prior analysis so
+    // re-analysis never leaves duplicate/stale rows for the UI to pick.
+    await (supabase.from('analyses') as any).delete().eq('document_id', documentId);
     const { data: analysis, error: insertErr } = await (supabase.from('analyses') as any)
       .insert({
         document_id: documentId,
         summary: analysisResult.summary,
         overall_risk_score: analysisResult.score,
         risk_level: analysisResult.risk_level,
-        risks: analysisResult.risks,
+        risks: analysisResult.risks_with_negotiation ?? analysisResult.risks,
         clause_analyses: analysisResult.clause_analyses,
         best_practice_comparisons: analysisResult.best_practice_comparisons,
         key_dates: analysisResult.key_dates,
@@ -186,13 +188,17 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
       throw new Error(`Failed to save analysis: ${insertErr.message}`);
     }
 
-    // 6. Update document status to analyzed
-    await (supabase.from('documents') as any)
-      .update({ 
+    // 6. Update document status to analyzed (checked: an unchecked
+    // failure here leaves the UI spinning on a finished analysis).
+    const { error: statusErr } = await (supabase.from('documents') as any)
+      .update({
         status: 'analyzed',
-        error_message: null 
+        error_message: null
       })
       .eq('id', documentId);
+    if (statusErr) {
+      throw new Error(`Failed to mark document analyzed: ${statusErr.message}`);
+    }
 
     console.log(`[Analysis] Completed for document ${documentId}. Score: ${analysisResult.score}, Confidence: ${overallConfidence}%`);
     

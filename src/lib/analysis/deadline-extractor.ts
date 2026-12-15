@@ -48,6 +48,6 @@ ${textContext}
     return Array.isArray(dates) ? dates : [];
   } catch (err) {
     console.error('Error extracting key dates:', err);
-    return [];
+    throw new Error('Key-date extraction failed');
   }
 }

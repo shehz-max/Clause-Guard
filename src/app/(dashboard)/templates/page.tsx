@@ -1,17 +1,8 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { TemplateManager } from "@/components/analysis/template-manager";
-
+// Templates were cut from v1 by the SEO flow decision (15 Dec 2026):
+// the surface had dead Use buttons and invented popularity data.
+// Route redirects until templates pass their own gate.
 export default function TemplatesPage() {
-  return (
-    <div className="max-w-6xl mx-auto pb-12">
-      <div className="mb-8">
-        <h1 className="text-4xl md:text-[42px] leading-[1.08] text-[#171b22]">Templates.</h1>
-        <p className="text-[#5c6470] mt-2 max-w-xl">
-          Static reference only. Your signed document always wins over a template.
-        </p>
-      </div>
-      <TemplateManager />
-    </div>
-  );
+  redirect("/dashboard");
 }

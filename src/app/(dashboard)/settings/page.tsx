@@ -35,7 +35,7 @@ export default function SettingsPage() {
             </div>
           </dl>
           <div className="flex flex-wrap gap-3 mt-6">
-            <Link href="/auth/forgot" className="cg-btn cg-btn-ghost sm">
+            <Link href="/auth/set-password" className="cg-btn cg-btn-ghost sm">
               <KeyRound className="w-4 h-4" /> Change password
             </Link>
             <button onClick={() => signOut()} className="cg-btn cg-btn-ink sm">

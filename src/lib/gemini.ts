@@ -49,14 +49,37 @@ export async function generateEmbedding(text: string): Promise<number[]> {
   return values.map((v) => v / norm)
 }
 
-// Generate embeddings for multiple texts (batch)
+function normalize(values: number[]): number[] {
+  if (!Array.isArray(values) || values.length !== EMBEDDING_DIMENSION) {
+    throw new Error(
+      `Embedding dimension mismatch: expected ${EMBEDDING_DIMENSION}, got ${values?.length ?? 'none'}`
+    )
+  }
+  const norm = Math.sqrt(values.reduce((sum, v) => sum + v * v, 0))
+  if (!norm || !Number.isFinite(norm)) {
+    throw new Error('Embedding normalization failed')
+  }
+  return values.map((v) => v / norm)
+}
+
+// Generate embeddings for multiple texts in ONE batch request per 100
+// texts. Sequential per-chunk calls through a 15/min limiter timed out
+// normal contracts inside the 60s upload function.
 export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
   const embeddings: number[][] = []
-  
-  for (const text of texts) {
-    const embedding = await generateEmbedding(text)
-    embeddings.push(embedding)
+  const BATCH = 100
+  for (let i = 0; i < texts.length; i += BATCH) {
+    const slice = texts.slice(i, i + BATCH)
+    const result = await embeddingModel.batchEmbedContents({
+      requests: slice.map((text) => ({
+        content: { role: 'user', parts: [{ text }] },
+        outputDimensionality: EMBEDDING_DIMENSION,
+      })) as any,
+    })
+    if (!result.embeddings || result.embeddings.length !== slice.length) {
+      throw new Error('Embedding batch returned an unexpected count')
+    }
+    for (const e of result.embeddings) embeddings.push(normalize(e.values))
   }
-  
   return embeddings
 }

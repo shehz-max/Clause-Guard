@@ -34,9 +34,15 @@ export async function POST(req: Request) {
     if (errorResponse) return errorResponse;
 
     const body = await req.json();
-    const { messages, documentId } = body;
-    
-    if (!messages || !Array.isArray(messages) || messages.length === 0) {
+    const { documentId } = body;
+    // Client history is untrusted: only user/assistant turns, capped
+    // length, string content. Fabricated system turns never reach the LLM.
+    const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+    const messages = rawMessages
+      .filter((m: any) => (m?.role === 'user' || m?.role === 'assistant') && typeof m?.content === 'string' && m.content.length <= 8000)
+      .slice(-12);
+
+    if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
       return NextResponse.json({ error: 'Messages are required' }, { status: 400 });
     }
     
@@ -69,7 +75,7 @@ export async function POST(req: Request) {
     const latestMessage = messages[messages.length - 1];
     const userQuery = latestMessage.content;
 
-    console.log(`[AI Copilot] Starting - Document: ${documentId}, Query: "${userQuery.substring(0, 50)}..."`);
+    // Never log contract questions: they can contain client detail.
 
     // Run RAG pipeline with timeout
     console.log(`[AI Copilot] Step 1: Running RAG context retrieval...`);

@@ -70,13 +70,7 @@ ${textContext}
     return result;
   } catch (err) {
     console.error('Error generating summary:', err);
-    return {
-      summary: 'Summary generation failed due to an API error.',
-      confidence: 0,
-      key_points: [],
-      risk_summary: 'Unable to assess - summary failed',
-      recommendation: 'Please re-upload the contract or contact support'
-    };
+    throw new Error('Summary generation failed');
   }
 }
 
