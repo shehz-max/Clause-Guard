@@ -7,9 +7,9 @@ function ConfidenceRing({ confidence }: { confidence: number }) {
   const strokeDashoffset = circumference - (confidence / 100) * circumference;
   
   const getColor = (conf: number) => {
-    if (conf >= 85) return { stroke: '#059669', text: 'text-emerald-600', label: 'High' };
-    if (conf >= 70) return { stroke: '#0d9488', text: 'text-teal-600', label: 'Good' };
-    return { stroke: '#d97706', text: 'text-amber-600', label: 'Review' };
+    if (conf >= 85) return { stroke: '#1e7a44', text: 'text-[#1e7a44]', label: 'High' };
+    if (conf >= 70) return { stroke: '#c8102e', text: 'text-[#c8102e]', label: 'Good' };
+    return { stroke: '#9a6206', text: 'text-[#9a6206]', label: 'Review' };
   };
   
   const color = getColor(confidence);
@@ -22,7 +22,7 @@ function ConfidenceRing({ confidence }: { confidence: number }) {
           cy="28"
           r="20"
           fill="none"
-          stroke="#e2e8f0"
+          stroke="#e2ded2"
           strokeWidth="4"
         />
         <circle
@@ -57,17 +57,17 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
       label: "Critical Risks", 
       value: analysis.risks?.length || 0, 
       icon: ShieldAlert, 
-      color: "text-red-500", 
-      bg: "bg-red-50", 
+      color: "text-[#c8102e]", 
+      bg: "bg-[#fdf0f2]", 
       border: "border-red-100" 
     },
     { 
       label: "Best Practices Met", 
       value: analysis.best_practice_comparisons?.filter((c:any) => c.alignment === 'aligned').length || 0, 
       icon: CheckCircle, 
-      color: "text-emerald-600", 
-      bg: "bg-emerald-50", 
-      border: "border-emerald-100" 
+      color: "text-[#1e7a44]", 
+      bg: "bg-[#e7f2ea]", 
+      border: "border-[#e7f2ea]" 
     },
     { 
       label: "Standard Clauses", 
@@ -85,31 +85,31 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm"
+        className="bg-white rounded-2xl border border-[#e2ded2] overflow-hidden shadow-sm"
       >
-        <div className="bg-gradient-to-r from-slate-800 to-slate-700 px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+        <div className="bg-gradient-to-r from-[#171b22] to-[#3d4450] px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="flex items-center gap-3 sm:gap-4">
               <div className="w-10 sm:w-12 h-10 sm:h-12 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center">
-                <Zap className="w-5 sm:w-6 h-5 sm:h-6 text-emerald-400" />
+                <Zap className="w-5 sm:w-6 h-5 sm:h-6 text-[#c8102e]" />
               </div>
               <div>
                 <h2 className="text-lg sm:text-xl font-bold text-white">Executive Summary</h2>
-                <p className="text-slate-300 text-xs sm:text-sm">AI-generated contract overview</p>
+                <p className="text-[#d8d3c6] text-xs sm:text-sm">AI-generated contract overview</p>
               </div>
             </div>
             <div className="flex items-center gap-3 sm:gap-4 self-end sm:self-auto">
               <div className="text-right">
-                <div className="text-[10px] sm:text-xs text-slate-400 uppercase tracking-wider mb-1">AI Confidence</div>
-                <div className="text-xl sm:text-2xl font-bold text-emerald-400">{overallConfidence}%</div>
+                <div className="text-[10px] sm:text-xs text-[#8a919d] uppercase tracking-wider mb-1">AI Confidence</div>
+                <div className="text-xl sm:text-2xl font-bold text-[#c8102e]">{overallConfidence}%</div>
               </div>
               <ConfidenceRing confidence={overallConfidence} />
             </div>
           </div>
         </div>
         <div className="p-4 sm:p-6 lg:p-8">
-          <div className="bg-slate-50 p-6 rounded-xl border border-slate-200">
-            <p className="text-base leading-relaxed text-slate-700 whitespace-pre-wrap">
+          <div className="bg-[#f4f2ec] p-6 rounded-xl border border-[#e2ded2]">
+            <p className="text-base leading-relaxed text-[#3d4450] whitespace-pre-wrap">
               {analysis.summary}
             </p>
           </div>
@@ -158,8 +158,8 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
               <stat.icon className={`w-5 h-5 ${stat.color}`} />
             </div>
             <div>
-              <div className="text-2xl font-bold text-slate-900">{stat.value}</div>
-              <div className="text-sm text-slate-500 font-medium">{stat.label}</div>
+              <div className="text-2xl font-bold text-[#171b22]">{stat.value}</div>
+              <div className="text-sm text-[#5c6470] font-medium">{stat.label}</div>
             </div>
           </motion.div>
         ))}
@@ -175,15 +175,15 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
-                <ShieldAlert className="w-6 h-6 text-red-600" />
+              <div className="w-12 h-12 bg-[#fdf0f2] rounded-xl flex items-center justify-center">
+                <ShieldAlert className="w-6 h-6 text-[#c8102e]" />
               </div>
               <div>
-                <h3 className="font-semibold text-slate-900">Attention Required</h3>
-                <p className="text-sm text-slate-600">{analysis.risks.length} risk{analysis.risks.length > 1 ? 's' : ''} identified with avg {Math.round(analysis.risks.reduce((sum: number, r: any) => sum + (r.confidence || 75), 0) / analysis.risks.length)}% confidence</p>
+                <h3 className="font-semibold text-[#171b22]">Attention Required</h3>
+                <p className="text-sm text-[#3d4450]">{analysis.risks.length} risk{analysis.risks.length > 1 ? 's' : ''} identified with avg {Math.round(analysis.risks.reduce((sum: number, r: any) => sum + (r.confidence || 75), 0) / analysis.risks.length)}% confidence</p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-slate-400" />
+            <ChevronRight className="w-5 h-5 text-[#8a919d]" />
           </div>
         </motion.div>
       )}

@@ -1,41 +1,45 @@
 import { FileDropzone } from "@/components/upload/dropzone";
-import { Upload, Brain, Shield } from "lucide-react";
+import { FileText, Search, Stamp } from "lucide-react";
 
 export default function UploadPage() {
-  return (
-    <div className="min-h-screen pb-12">
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-10">
-          <h1 className="text-3xl md:text-4xl font-bold text-[#1e293b] tracking-tight">New Analysis</h1>
-          <p className="text-[#64748b] mt-2">Upload a contract for AI-powered risk analysis</p>
-        </div>
+  const steps = [
+    {
+      icon: FileText,
+      title: "Upload contract",
+      body: "PDF or DOCX, text-based, up to 10 MB. Scanned images cannot be read yet.",
+    },
+    {
+      icon: Search,
+      title: "We index the clauses",
+      body: "The contract is split clause by clause so every answer can point at its source.",
+    },
+    {
+      icon: Stamp,
+      title: "Ask, get the citation",
+      body: "Answers quote the governing clause, or say plainly that it is not in the document.",
+    },
+  ];
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-          <div className="bg-white rounded-xl p-5 border border-[#e2e8f0] hover:border-[#0d9488] transition-colors">
-            <div className="w-11 h-11 bg-[#ccfbf1] rounded-xl flex items-center justify-center mb-4">
-              <Upload className="w-5 h-5 text-[#0d9488]" />
-            </div>
-            <h3 className="font-bold text-[#1e293b] mb-1">Upload Contract</h3>
-            <p className="text-sm text-[#64748b]">Drag & drop PDF or DOCX files</p>
-          </div>
-          <div className="bg-white rounded-xl p-5 border border-[#e2e8f0] hover:border-[#0d9488] transition-colors">
-            <div className="w-11 h-11 bg-[#ccfbf1] rounded-xl flex items-center justify-center mb-4">
-              <Brain className="w-5 h-5 text-[#0d9488]" />
-            </div>
-            <h3 className="font-bold text-[#1e293b] mb-1">AI Analysis</h3>
-            <p className="text-sm text-[#64748b]">Deep clause scanning & benchmarking</p>
-          </div>
-          <div className="bg-white rounded-xl p-5 border border-[#e2e8f0] hover:border-[#0d9488] transition-colors">
-            <div className="w-11 h-11 bg-[#ccfbf1] rounded-xl flex items-center justify-center mb-4">
-              <Shield className="w-5 h-5 text-[#0d9488]" />
-            </div>
-            <h3 className="font-bold text-[#1e293b] mb-1">Risk Report</h3>
-            <p className="text-sm text-[#64748b]">Comprehensive risk assessment</p>
-          </div>
-        </div>
-        
-        <FileDropzone />
+  return (
+    <div className="max-w-4xl mx-auto pb-12">
+      <div className="mb-8">
+        <h1 className="text-4xl md:text-[42px] leading-[1.08] text-[#171b22]">Upload a contract.</h1>
+        <p className="text-[#5c6470] mt-2 max-w-xl">
+          Search the contract, not your memory. Your contract stays in your workspace only.
+        </p>
       </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        {steps.map((s) => (
+          <div key={s.title} className="cg-card p-5 transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_26px_rgba(23,27,34,.10)]">
+            <s.icon className="w-5 h-5 text-[#c8102e] mb-3" />
+            <h2 className="text-lg text-[#171b22] mb-1">{s.title}</h2>
+            <p className="text-sm text-[#5c6470] leading-relaxed">{s.body}</p>
+          </div>
+        ))}
+      </div>
+
+      <FileDropzone />
     </div>
   );
 }

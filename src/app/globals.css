@@ -311,3 +311,54 @@
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
 }
+/* ===== ClauseGuard approved dashboard design (15 Dec 2026 mockups) =====
+   Ink sidebar, paper workspace, seal-red accent, serif headings,
+   premium pill buttons. Scoped to .cg-app so marketing is untouched. */
+.cg-app {
+  --cg-ink: #0a0d12;
+  --cg-paper: #f4f2ec;
+  --cg-red: #c8102e;
+  --cg-red-d: #a30d26;
+  --cg-txt: #171b22;
+  --cg-mut: #5c6470;
+  --cg-line: #e2ded2;
+  --cg-line2: #d8d3c6;
+  background: var(--cg-paper);
+  color: var(--cg-txt);
+}
+.cg-app h1, .cg-app h2, .cg-serif {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.cg-app :focus-visible { outline: 2px solid var(--cg-red); outline-offset: 3px; border-radius: 6px; }
+.cg-app ::selection { background: var(--cg-red); color: #fff; }
+.cg-btn {
+  display: inline-flex; align-items: center; gap: 9px; font-weight: 600;
+  font-size: 14.5px; padding: 12px 24px; border-radius: 999px;
+  border: 1px solid transparent; white-space: nowrap; cursor: pointer;
+  transition: transform .25s, box-shadow .25s, background .25s, border-color .25s;
+}
+.cg-btn .arr { transition: transform .25s; }
+.cg-btn:hover .arr { transform: translateX(4px); }
+.cg-btn:active { transform: translateY(0) scale(.98); }
+.cg-btn-red {
+  background: linear-gradient(180deg, #d91536, #b30e2a); color: #fff;
+  box-shadow: 0 10px 26px rgba(200,16,46,.30), 0 1px 0 rgba(255,255,255,.25) inset;
+}
+.cg-btn-red:hover { background: linear-gradient(180deg, #e81c3e, #c01030); transform: translateY(-2px); box-shadow: 0 16px 34px rgba(200,16,46,.40); }
+.cg-btn-ink { background: var(--cg-ink); color: var(--cg-paper); }
+.cg-btn-ink:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(10,13,18,.28); }
+.cg-btn-ghost { background: #fff; border-color: var(--cg-line2); color: var(--cg-txt); }
+.cg-btn-ghost:hover { transform: translateY(-2px); border-color: #b9b2a0; box-shadow: 0 12px 26px rgba(23,27,34,.10); }
+.cg-btn.sm { padding: 9px 18px; font-size: 13.5px; }
+.cg-card {
+  background: #fff; border: 1px solid var(--cg-line); border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(23,27,34,.04);
+}
+.cg-logo { font-family: var(--font-serif), Georgia, serif; font-weight: 600; display: inline-flex; gap: 9px; align-items: baseline; }
+.cg-logo b { color: #e02344; font-weight: 600; display: inline-block; transition: transform .35s cubic-bezier(.34,1.56,.64,1); }
+.cg-logo:hover b { transform: rotate(-8deg) scale(1.12); }
+@media (prefers-reduced-motion: reduce) {
+  .cg-app *, .cg-app *::before, .cg-app *::after { transition: none !important; animation: none !important; }
+}

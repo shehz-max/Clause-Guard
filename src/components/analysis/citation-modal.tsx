@@ -52,9 +52,9 @@ export function CitationModal({ isOpen, onClose, citationIndex, citationText, ch
             className="fixed inset-4 md:inset-8 lg:inset-12 bg-white rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col"
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between p-4 border-b border-[#e2ded2] bg-[#f4f2ec]">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-100 to-teal-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e7f2ea] to-[#fdf0f2] border border-[#e7f2ea] flex items-center justify-center text-[#1e7a44]">
                   {citationIndex !== null ? (
                     <span className="text-sm font-bold">[{citationIndex + 1}]</span>
                   ) : (
@@ -62,14 +62,14 @@ export function CitationModal({ isOpen, onClose, citationIndex, citationText, ch
                   )}
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-900">Document Source</h3>
-                  <p className="text-xs text-slate-500">View the original contract text</p>
+                  <h3 className="font-semibold text-[#171b22]">Document Source</h3>
+                  <p className="text-xs text-[#5c6470]">View the original contract text</p>
                 </div>
               </div>
               
               <button
                 onClick={onClose}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                className="p-2 text-[#8a919d] hover:text-[#3d4450] hover:bg-[#f4f2ec] rounded-lg transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>

@@ -4,35 +4,33 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { LayoutDashboard, Upload, Settings, LogOut, FileText, Workflow, Users, History, Brain, X, Menu } from "lucide-react";
-import { Logo } from "@/components/ui/logo";
+import { LayoutDashboard, Upload, Settings, LogOut, FileText, X, Menu } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 
-// Approved workspace only. Cut-list routes (Historical, Team, Workflows,
-// Custom KB) stay unlinked and noindex per SEO spec.
+// Approved workspace only (15 Dec 2026 dashboard mockups). Cut-list routes
+// (Historical, Team, Workflows, Custom KB) stay unlinked.
 const links = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Upload", href: "/upload", icon: Upload },
   { name: "Templates", href: "/templates", icon: FileText },
+  { name: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
     <>
-      {/* Mobile Header Button */}
       <button
         onClick={() => setMobileOpen(true)}
-        className="fixed top-4 left-4 z-50 md:hidden w-12 h-12 bg-white rounded-xl shadow-lg flex items-center justify-center border border-slate-200"
+        className="fixed top-4 left-4 z-50 md:hidden w-11 h-11 bg-[#0a0d12] text-[#f4f2ec] rounded-full shadow-lg flex items-center justify-center"
         aria-label="Open menu"
       >
-        <Menu className="w-5 h-5 text-slate-600" />
+        <Menu className="w-5 h-5" />
       </button>
 
-      {/* Mobile Overlay */}
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
@@ -45,69 +43,63 @@ export function Sidebar() {
         )}
       </AnimatePresence>
 
-      {/* Desktop Sidebar */}
-      <div className="w-64 h-screen bg-[#0a0d12] text-[#f4f2ec] border-r border-white/10 flex-col shrink-0 hidden md:flex">
-        <SidebarContent pathname={pathname} signOut={signOut} />
-      </div>
+      <aside className="w-[248px] h-screen sticky top-0 bg-[#0a0d12] text-[#f4f2ec] flex-col shrink-0 hidden md:flex px-[18px] py-7">
+        <SidebarContent pathname={pathname} user={user} signOut={signOut} />
+      </aside>
 
-      {/* Mobile Sidebar */}
       <AnimatePresence>
         {mobileOpen && (
-          <motion.div
+          <motion.aside
             initial={{ x: -280 }}
             animate={{ x: 0 }}
             exit={{ x: -280 }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="fixed left-0 top-0 h-screen w-72 bg-[#0a0d12] text-[#f4f2ec] z-50 md:hidden flex flex-col shadow-2xl"
+            className="fixed left-0 top-0 h-screen w-[272px] bg-[#0a0d12] text-[#f4f2ec] z-50 md:hidden flex flex-col shadow-2xl px-[18px] py-7"
           >
-            <div className="flex items-center justify-between p-6 border-b border-white/10">
-              <span className="font-serif text-xl font-semibold"><span className="text-[#e02344]">§</span> ClauseGuard.</span>
-              <button
-                onClick={() => setMobileOpen(false)}
-                className="w-10 h-10 rounded-lg hover:bg-slate-100 flex items-center justify-center"
-                aria-label="Close menu"
-              >
-                <X className="w-5 h-5 text-slate-500" />
-              </button>
-            </div>
-            <SidebarContent pathname={pathname} signOut={signOut} mobile onClose={() => setMobileOpen(false)} />
-          </motion.div>
+            <button
+              onClick={() => setMobileOpen(false)}
+              className="absolute top-5 right-4 w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center"
+              aria-label="Close menu"
+            >
+              <X className="w-5 h-5 text-[#9aa3b2]" />
+            </button>
+            <SidebarContent pathname={pathname} user={user} signOut={signOut} onClose={() => setMobileOpen(false)} />
+          </motion.aside>
         )}
       </AnimatePresence>
     </>
   );
 }
 
-function SidebarContent({ 
-  pathname, 
-  signOut, 
-  mobile,
-  onClose 
-}: { 
-  pathname: string; 
-  signOut: () => Promise<void>; 
-  mobile?: boolean;
+function SidebarContent({
+  pathname,
+  user,
+  signOut,
+  onClose,
+}: {
+  pathname: string;
+  user: any;
+  signOut: () => Promise<void>;
   onClose?: () => void;
 }) {
+  const userName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "User";
+  const initials = userName.split(/\s+/).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase();
+
   return (
     <>
-      {!mobile && (
-        <div className="p-6 border-b border-white/10">
-          <span className="font-serif text-2xl font-semibold"><span className="text-[#e02344]">§</span> ClauseGuard.</span><p className="mt-2 text-xs text-[#9aa3b2]">Contract search with citations.</p>
-        </div>
-      )}
+      <div className="px-2.5">
+        <span className="cg-logo text-[25px]"><b>§</b> ClauseGuard.</span>
+        <p className="mt-2 text-[13px] leading-snug text-[#9aa3b2]">
+          Contract search with citations.
+        </p>
+      </div>
 
-      <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-        <p className="text-[11px] font-bold text-[#9aa3b2] uppercase tracking-wider mb-4 px-3">Menu</p>
+      <nav className="mt-9 space-y-1">
+        <p className="px-3 mb-2 text-[13px] font-medium text-[#9aa3b2]">Workspace</p>
         {links.map((link) => {
-          const active = pathname === link.href || pathname.startsWith(link.href + '/');
+          const active = pathname === link.href || pathname.startsWith(link.href + "/");
           return (
-            <Link 
-              key={link.name} 
-              href={link.href} 
-              onClick={onClose}
-              className="block relative"
-            >
+            <Link key={link.name} href={link.href} onClick={onClose} className="block relative">
               {active && (
                 <motion.div
                   layoutId="sidebar-active"
@@ -115,8 +107,12 @@ function SidebarContent({
                   transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 />
               )}
-              <div className={`relative flex items-center px-3 py-3 rounded-full text-sm transition-all hover:translate-x-[3px] ${active ? "text-[#171b22] font-semibold" : "text-[#e8e6df] hover:text-white hover:bg-white/10"}`}>
-                <link.icon className={`w-5 h-5 mr-3 ${active ? "text-[#c8102e]" : "text-[#9aa3b2]"}`} />
+              <div
+                className={`relative flex items-center px-4 py-[11px] rounded-full text-[14.5px] transition-all hover:translate-x-[3px] ${
+                  active ? "text-[#171b22] font-semibold" : "text-[#e8e6df] hover:text-white hover:bg-white/10"
+                }`}
+              >
+                <link.icon className={`w-[18px] h-[18px] mr-3 ${active ? "text-[#c8102e]" : "text-[#9aa3b2]"}`} />
                 {link.name}
               </div>
             </Link>
@@ -124,24 +120,26 @@ function SidebarContent({
         })}
       </nav>
 
-      <div className="p-4 border-t border-white/10 space-y-1">
-        <Link 
-          href="/settings"
-          onClick={onClose}
-          className={`flex items-center px-3 py-3 text-sm rounded-xl transition-colors ${
-            pathname === "/settings" ? "bg-[#f4f2ec] text-[#171b22] font-semibold" : "text-[#e8e6df] hover:text-white hover:bg-white/10"
-          }`}
-        >
-          <Settings className={`w-5 h-5 mr-3 ${pathname === "/settings" ? "text-[#c8102e]" : "text-[#9aa3b2]"}`} />
-          Settings
-        </Link>
-        <button 
+      <div className="mt-auto pt-6">
+        <div className="flex items-center gap-3 px-2.5">
+          <div className="w-10 h-10 rounded-full bg-[#c8102e] text-white flex items-center justify-center text-sm font-bold shrink-0" aria-hidden>
+            {initials}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold leading-tight truncate">{userName}</p>
+            <p className="text-xs text-[#9aa3b2] leading-tight truncate">{user?.email || ""}</p>
+          </div>
+        </div>
+        <button
           onClick={() => signOut()}
-          className="w-full flex items-center px-3 py-3 text-sm rounded-xl transition-colors text-slate-600 hover:text-red-600 hover:bg-red-50"
+          className="mt-4 w-full flex items-center px-4 py-[11px] text-[14.5px] rounded-full text-[#e8e6df] hover:text-white hover:bg-white/10 transition-colors"
         >
-          <LogOut className="w-5 h-5 mr-3 text-slate-400" />
-          Sign Out
+          <LogOut className="w-[18px] h-[18px] mr-3 text-[#9aa3b2]" />
+          Sign out
         </button>
+        <p className="mt-4 px-2.5 text-xs leading-relaxed text-[#9aa3b2]">
+          ClauseGuard finds and cites clauses. It is not legal advice.
+        </p>
       </div>
     </>
   );
