@@ -207,9 +207,9 @@ export default function SignupPage() {
 
         <p className="text-center text-[#94A3B8] text-xs mt-8">
           By creating an account, you agree to our{' '}
-          <a href="#" className="text-[#64748B] hover:text-[#1E3A5F] transition-colors">Terms of Service</a>
+          <a href="/terms" className="text-[#64748B] hover:text-[#1E3A5F] transition-colors">Terms of Service</a>
           {' '}and{' '}
-          <a href="#" className="text-[#64748B] hover:text-[#1E3A5F] transition-colors">Privacy Policy</a>
+          <a href="/privacy" className="text-[#64748B] hover:text-[#1E3A5F] transition-colors">Privacy Policy</a>
         </p>
       </motion.div>
     </div>

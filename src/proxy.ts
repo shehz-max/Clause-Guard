@@ -56,7 +56,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
+  // Marketing routes (/, /privacy, /terms) and SEO files never run the
+  // auth proxy: they are static, public and must stay fast and crawlable.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!$|privacy$|terms$|robots\\.txt$|sitemap\\.xml$|_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|apple-icon|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

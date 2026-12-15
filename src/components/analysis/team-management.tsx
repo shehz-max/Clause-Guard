@@ -287,7 +287,7 @@ export function TeamManagementPanel({ currentUserId = 'user-1', currentUserRole 
   const [members, setMembers] = useState<TeamMember[]>([
     {
       id: '1',
-      name: 'Sarah Chen',
+      name: 'Sample User',
       email: 'sarah@acmecorp.com',
       role: 'owner',
       status: 'active',

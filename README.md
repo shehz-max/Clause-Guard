@@ -1,6 +1,6 @@
 # ClauseGuard - AI-Powered Legal Contract Analysis
 
-A modern SaaS application that uses AI to analyze legal contracts for risks, benchmark against industry standards, and provide an interactive AI chat copilot.
+A modern SaaS application that uses AI to analyze legal contracts for risks, and provide an interactive AI chat copilot.
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black)
@@ -171,7 +171,7 @@ This project is licensed under the MIT License.
 
 ## Author
 
-Built by Muhammad Umer
+Built by Shehzad Akhtar — https://clause-guard-rho.vercel.app/
 
 ## Acknowledgments
 
