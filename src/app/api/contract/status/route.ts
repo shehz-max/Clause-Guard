@@ -54,7 +54,8 @@ export async function GET(request: Request) {
     const progressMap: Record<string, number> = {
       'processing': 50,
       'analyzed': 100,
-      'error': -1 // Indicates failure
+      'error': -1, // Indicates failure
+      'failed': -1
     };
 
     const response = {
@@ -64,12 +65,12 @@ export async function GET(request: Request) {
       progress: progressMap[document.status] ?? 0,
       pageCount: document.page_count,
       createdAt: document.created_at,
-      error: document.status === 'error' ? document.error_message : null,
-      analysis: document.analyses ? {
-        id: document.analyses.id,
-        riskScore: document.analyses.overall_risk_score,
-        riskLevel: document.analyses.risk_level,
-        createdAt: document.analyses.created_at
+      error: ['error','failed'].includes(document.status) ? document.error_message : null,
+      analysis: Array.isArray(document.analyses) && document.analyses.length > 0 ? {
+        id: document.analyses[0].id,
+        riskScore: document.analyses[0].overall_risk_score,
+        riskLevel: document.analyses[0].risk_level,
+        createdAt: document.analyses[0].created_at
       } : null
     };
 

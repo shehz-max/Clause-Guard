@@ -1,11 +1,11 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import { SummaryPanel } from "@/components/analysis/summary-panel";
+import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle, BookOpen } from "lucide-react";
 
-// Non-default tab panels are code-split so the contract page does not
-// ship every panel's JS up front; each loads on first tab open.
 const panelLoading = () => (
   <div className="flex items-center justify-center py-16 text-[#8a919d]">
     <Loader2 className="w-6 h-6 animate-spin" />
@@ -15,28 +15,84 @@ const RiskTable = dynamic(() => import("@/components/analysis/risk-table").then(
 const ClauseAccordion = dynamic(() => import("@/components/analysis/clause-accordion").then(m => m.ClauseAccordion), { loading: panelLoading });
 const ChatInterface = dynamic(() => import("@/components/chat/chat-interface").then(m => m.ChatInterface), { loading: panelLoading });
 const DocumentViewer = dynamic(() => import("@/components/analysis/document-viewer").then(m => m.DocumentViewer), { loading: panelLoading });
-import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle, BookOpen } from "lucide-react";
 
-export function ContractTabs({ document, analysis, allDocuments = [] }: { document: any, analysis: any, allDocuments?: any[] }) {
+export interface CitationTarget {
+  index: number;
+  chunk_id: string;
+  page_number?: number | null;
+  clause_title?: string | null;
+}
+
+export function ContractTabs({ document, analysis }: { document: any; analysis: any }) {
+  const router = useRouter();
+  const chunks = [...(document.chunks || [])].sort(
+    (a: any, b: any) => (a.chunk_index ?? 0) - (b.chunk_index ?? 0)
+  );
+  const hasChunks = chunks.length > 0;
+  const isFailed = ["error", "failed"].includes(document.status);
+  const isProcessing = !analysis && !isFailed;
+
   const [activeTab, setActiveTab] = useState("summary");
   const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
+  const [citations, setCitations] = useState<CitationTarget[]>([]);
   const [activeCitationIndex, setActiveCitationIndex] = useState<number | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState("");
 
-  // Listen for citation clicks from chat
+  // Citation click from Ask: jump to Document with the exact chunk.
   useEffect(() => {
-    const handleCitationClick = (event: CustomEvent) => {
-      const citationIndex = event.detail.citationIndex;
-      setActiveCitationIndex(citationIndex);
-      // Switch to document tab
+    const handler = (event: CustomEvent) => {
+      const { citationIndex, chunkId, citationMap } = event.detail || {};
+      if (Array.isArray(citationMap)) setCitations(citationMap);
+      if (chunkId) setHighlightedChunkId(chunkId);
+      setActiveCitationIndex(typeof citationIndex === "number" ? citationIndex : null);
       setActiveTab("document");
     };
-
-    window.addEventListener('citation-click', handleCitationClick as EventListener);
-    return () => window.removeEventListener('citation-click', handleCitationClick as EventListener);
+    window.addEventListener("citation-click", handler as EventListener);
+    return () => window.removeEventListener("citation-click", handler as EventListener);
   }, []);
 
-  // Containment (15 Dec 2026): mock/theatre tabs cut. Only real,
-  // data-backed surfaces remain until each feature passes its own gate.
+  // Poll real status while processing; refresh server data when the
+  // analysis lands or fails. No infinite spinner, no manual reload.
+  useEffect(() => {
+    if (!isProcessing) return;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/contract/status?id=${document.id}`, { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        const status = data?.data?.status;
+        if (!stopped && (status === "analyzed" || status === "error" || status === "failed")) {
+          router.refresh();
+        }
+      } catch {
+        // Keep polling; a transient failure is not a dead end.
+      }
+    };
+    const id = setInterval(tick, 4000);
+    tick();
+    return () => { stopped = true; clearInterval(id); };
+  }, [isProcessing, document.id, router]);
+
+  const retryAnalysis = useCallback(async () => {
+    setRetrying(true);
+    setRetryError("");
+    try {
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documentId: document.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Analysis failed again. Please try in a moment.");
+      router.refresh();
+    } catch (e: any) {
+      setRetryError(e.message || "Analysis failed again. Please try in a moment.");
+    } finally {
+      setRetrying(false);
+    }
+  }, [document.id, router]);
+
   const tabs = [
     { id: "summary", label: "Review", icon: FileText },
     { id: "risks", label: "Risks", icon: ShieldAlert },
@@ -45,54 +101,39 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
     { id: "chat", label: "Ask", icon: MessageSquare },
   ];
 
-  if (!analysis && activeTab !== "chat") {
-    const isFailed = document.status === "error";
-    
-    return (
-      <div className="cg-card p-12 text-center">
-        {isFailed ? (
-          <>
-            <div className="w-14 h-14 rounded-2xl bg-[#fdf0f2] flex items-center justify-center mx-auto mb-5 text-[#c8102e]">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-            <h3 className="text-xl font-bold text-[#171b22] mb-2">Analysis Failed</h3>
-            <p className="text-[#5c6470] max-w-sm mx-auto mb-6">
-              {document.error_message || "We encountered an error while processing this contract."}
-            </p>
-            <div className="flex items-center justify-center gap-3">
-              <button 
-                onClick={() => window.location.reload()}
-                className="cg-btn cg-btn-ghost sm"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Retry
-              </button>
-              <button 
-                onClick={() => window.location.href = '/dashboard'}
-                className="px-5 py-2.5 cg-btn cg-btn-red sm transition-all shadow-md hover:shadow-lg"
-              >
-                Back to Dashboard
-              </button>
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-col items-center gap-5">
-            <div className="w-14 h-14 rounded-2xl bg-[#fdf0f2] flex items-center justify-center">
-              <Loader2 className="w-6 h-6 text-[#c8102e] animate-spin" />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold text-[#171b22] mb-1">Analyzing Document...</h3>
-              <p className="text-[#5c6470]">Our AI is scanning and analyzing your contract</p>
-            </div>
+  const processingPanel = (
+    <div className="p-12 text-center">
+      {isFailed ? (
+        <>
+          <div className="w-14 h-14 rounded-2xl bg-[#fdf0f2] flex items-center justify-center mx-auto mb-5 text-[#c8102e]">
+            <AlertTriangle className="w-6 h-6" />
           </div>
-        )}
-      </div>
-    );
-  }
+          <h3 className="text-xl font-bold text-[#171b22] mb-2">Analysis failed</h3>
+          <p className="text-[#5c6470] max-w-sm mx-auto mb-6">
+            {document.error_message || "We could not finish analysing this contract. Your document is saved and Ask still works on its text."}
+          </p>
+          {retryError && <p className="text-[#c8102e] text-sm mb-4" role="alert">{retryError}</p>}
+          <button onClick={retryAnalysis} disabled={retrying} className="cg-btn cg-btn-red sm disabled:opacity-60">
+            <RefreshCw className={`w-4 h-4 ${retrying ? "animate-spin" : ""}`} />
+            {retrying ? "Re-analysing…" : "Retry analysis"}
+          </button>
+        </>
+      ) : (
+        <div className="flex flex-col items-center gap-5">
+          <div className="w-14 h-14 rounded-2xl bg-[#fdf0f2] flex items-center justify-center">
+            <Loader2 className="w-6 h-6 text-[#c8102e] animate-spin" />
+          </div>
+          <div>
+            <h3 className="text-xl font-bold text-[#171b22] mb-1">Analysing your contract…</h3>
+            <p className="text-[#5c6470]">This page updates itself when the review is ready. Ask and Document already work.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="cg-card overflow-hidden">
-      {/* Approved pill tab bar (echoes landing middle pill nav) */}
       <div className="px-4 sm:px-6 pt-5">
         <div className="inline-flex max-w-full overflow-x-auto gap-1 p-1 rounded-full bg-[#f4f2ec] border border-[#e2ded2] scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabs.map(tab => (
@@ -112,44 +153,52 @@ export function ContractTabs({ document, analysis, allDocuments = [] }: { docume
           ))}
         </div>
       </div>
-      
-      {/* Tab Content */}
+
       <div className="min-h-[400px] sm:min-h-[500px]">
         <AnimatePresence mode="wait">
           {activeTab === "summary" && (
             <motion.div key="summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <SummaryPanel analysis={analysis} />
+              {analysis ? <SummaryPanel analysis={analysis} /> : processingPanel}
             </motion.div>
           )}
           {activeTab === "risks" && (
             <motion.div key="risks" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <RiskTable risks={analysis?.risks || []} />
+              {analysis ? <RiskTable risks={analysis?.risks || []} /> : processingPanel}
             </motion.div>
           )}
           {activeTab === "clauses" && (
             <motion.div key="clauses" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <ClauseAccordion 
-                clauses={analysis?.clause_analyses || []} 
-                comparisons={analysis?.best_practice_comparisons || []}
-              />
+              {analysis ? (
+                <ClauseAccordion
+                  clauses={analysis?.clause_analyses || []}
+                  comparisons={analysis?.best_practice_comparisons || []}
+                />
+              ) : processingPanel}
             </motion.div>
           )}
           {activeTab === "document" && (
             <motion.div key="document" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              <DocumentViewer 
-                chunks={document.chunks || []}
-                onCitationClick={(chunkId) => setHighlightedChunkId(chunkId)}
-                activeCitationIndex={activeCitationIndex}
-                onCitationIndexChange={(index) => setActiveCitationIndex(index)}
-              />
-            </motion.div>
-          )}
-          {activeTab === "chat" && (
-            <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full flex flex-col p-4 sm:p-6 lg:p-8">
-              <ChatInterface documentId={document.id} highlightedChunkId={highlightedChunkId} />
+              {hasChunks ? (
+                <DocumentViewer
+                  chunks={chunks}
+                  citations={citations.map(c => ({ index: c.index, chunk_id: c.chunk_id, text: c.clause_title || "" }))}
+                  highlightedChunkId={highlightedChunkId}
+                  onCitationClick={(chunkId) => setHighlightedChunkId(chunkId)}
+                  activeCitationIndex={activeCitationIndex}
+                  onCitationIndexChange={(index) => setActiveCitationIndex(index)}
+                />
+              ) : processingPanel}
             </motion.div>
           )}
         </AnimatePresence>
+        {/* Ask stays mounted so switching tabs never wipes the conversation */}
+        <div className={activeTab === "chat" ? "h-full flex flex-col p-4 sm:p-6 lg:p-8" : "hidden"}>
+          {hasChunks ? (
+            <ChatInterface documentId={document.id} chunks={chunks} />
+          ) : (
+            <div className="p-4 sm:p-6 lg:p-8">{processingPanel}</div>
+          )}
+        </div>
       </div>
     </div>
   );

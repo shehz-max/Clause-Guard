@@ -103,7 +103,7 @@ ${titledChunks.map((c: any) => `TITLE: ${c.clause_title}\nTEXT: ${c.content}\n`)
     return analyses;
   } catch (err) {
     console.error('Error in clause analyzer:', err);
-    return [];
+    throw new Error('Clause analysis failed');
   }
 }
 

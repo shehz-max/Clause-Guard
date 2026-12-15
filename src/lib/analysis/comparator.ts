@@ -81,7 +81,7 @@ ${chunks.slice(0, 10).map((c: any) => c.content).join('\n')}
     return comparisons;
   } catch (err) {
     console.error('Error in comparator:', err);
-    return [];
+    throw new Error('Best-practice comparison failed');
   }
 }
 

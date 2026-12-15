@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { LayoutDashboard, Upload, Settings, LogOut, FileText, X, Menu } from "lucide-react";
+import { LayoutDashboard, Upload, Settings, LogOut, X, Menu } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 
 // Approved workspace only (15 Dec 2026 dashboard mockups). Cut-list routes
@@ -12,7 +12,6 @@ import { useAuth } from "@/components/providers/auth-provider";
 const links = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Upload", href: "/upload", icon: Upload },
-  { name: "Templates", href: "/templates", icon: FileText },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 

@@ -121,7 +121,7 @@ ${chunksContext}
     return risks;
   } catch (err) {
     console.error('Error detecting risks:', err);
-    return [];
+    throw new Error('Risk detection failed');
   }
 }
 

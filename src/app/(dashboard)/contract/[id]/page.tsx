@@ -22,15 +22,13 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
 
   if (error || !doc) return notFound();
 
-  // Fetch all user documents for comparison feature
-  const { data: allDocuments } = await (supabase
-    .from('documents') as any)
-    .select(`id, filename, created_at, analyses(overall_risk_score)`)
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
-    .limit(20);
-
-  const analysis = doc.analyses && doc.analyses.length > 0 ? doc.analyses[0] : null;
+  const analyses = [...(doc.analyses || [])].sort(
+    (a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+  const analysis = analyses.length > 0 ? analyses[0] : null;
+  doc.chunks = [...(doc.chunks || [])].sort(
+    (a: any, b: any) => (a.chunk_index ?? 0) - (b.chunk_index ?? 0)
+  );
 
   const ready = doc.status === "analyzed";
   const failed = ["failed", "error"].includes(doc.status);
@@ -73,7 +71,7 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
         {analysis ? <ExportButton document={doc} analysis={analysis} /> : null}
       </div>
 
-      <ContractTabs document={doc} analysis={analysis} allDocuments={allDocuments || []} />
+      <ContractTabs document={doc} analysis={analysis} />
     </div>
   );
 }

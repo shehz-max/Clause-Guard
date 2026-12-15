@@ -29,19 +29,23 @@ export function FileDropzone() {
   };
 
   const handleFile = (selectedFile: File) => {
-    const validTypes = [
-      "application/pdf",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "application/msword",
-    ];
-    
-    const isDoc = selectedFile.name.endsWith(".docx") || selectedFile.name.endsWith(".doc") || selectedFile.name.endsWith(".pdf");
+    const name = selectedFile.name.toLowerCase();
+    const isSupported = name.endsWith(".docx") || name.endsWith(".pdf");
 
-    if (!validTypes.includes(selectedFile.type) && !isDoc) {
-      setErrorMsg("Please upload a valid .pdf, .docx, or .doc file.");
+    if (!isSupported) {
+      setFile(null);
+      setStatus("error");
+      setErrorMsg("Only PDF and DOCX files are supported. Older .doc files need saving as .docx first.");
+      return;
+    }
+    if (selectedFile.size > 10 * 1024 * 1024) {
+      setFile(null);
+      setStatus("error");
+      setErrorMsg("This file is over the 10 MB limit. Please upload a smaller file.");
       return;
     }
     setFile(selectedFile);
+    setStatus("idle");
     setErrorMsg("");
   };
 
@@ -58,20 +62,18 @@ export function FileDropzone() {
       formData.append("file", file);
       
       const uploadRes = await fetch("/api/upload", { method: "POST", body: formData });
-      const uploadData = await uploadRes.json();
+      const uploadData = await uploadRes.json().catch(() => ({}));
       
       if (!uploadRes.ok) throw new Error(uploadData.error || "Upload failed");
       
       const docId = uploadData.documentId;
       
-      setStatus("analyzing");
-      
+      // Upload accepted; analysis runs in the background and the
+      // contract page polls real status. No fake completion claim.
+      setStatus("done");
       setTimeout(() => {
-        setStatus("done");
-        setTimeout(() => {
-          router.push(`/contract/${docId}`);
-        }, 1000);
-      }, 1500);
+        router.push(`/contract/${docId}`);
+      }, 800);
       
     } catch (err: any) {
       console.error(err);
@@ -92,7 +94,7 @@ export function FileDropzone() {
         type="file" 
         ref={fileInputRef} 
         onChange={(e) => e.target.files && handleFile(e.target.files[0])} 
-        accept=".pdf,.docx,.doc" 
+        accept=".pdf,.docx" 
         className="hidden" 
       />
       
@@ -112,7 +114,7 @@ export function FileDropzone() {
       >
         <div className="p-8 md:p-12 text-center min-h-[300px] flex flex-col items-center justify-center">
            <AnimatePresence mode="wait">
-             {status === "idle" && !file && (
+             {!file && (status === "idle" || status === "error") && (
                <motion.div 
                  key="idle" 
                  initial={{ opacity: 0, scale: 0.9 }} 
@@ -132,6 +134,12 @@ export function FileDropzone() {
                   <p className="text-[#5c6470] mb-6 max-w-sm">
                     or click to browse files
                   </p>
+                  {status === "error" && errorMsg && (
+                    <div className="mb-6 px-4 py-3 bg-[#fdf0f2] text-[#c8102e] text-sm font-medium rounded-xl border border-red-100 flex items-center gap-2" role="alert">
+                       <AlertCircle className="w-4 h-4 shrink-0" />
+                       {errorMsg}
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">.PDF</span>
                     <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">.DOCX</span>
@@ -164,7 +172,7 @@ export function FileDropzone() {
                   
                   <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto justify-center">
                     <button 
-                      onClick={(e) => { e.stopPropagation(); setFile(null); setErrorMsg(""); }}
+                      onClick={(e) => { e.stopPropagation(); setFile(null); setErrorMsg(""); setStatus("idle"); if (fileInputRef.current) fileInputRef.current.value = ""; }}
                       className="px-5 py-2.5 text-sm font-medium text-[#3d4450] hover:text-[#171b22] transition-colors flex items-center gap-2"
                     >
                       <X className="w-4 h-4" />
@@ -217,8 +225,8 @@ export function FileDropzone() {
                   <div className="w-16 h-16 bg-[#e7f2ea] rounded-full flex items-center justify-center mb-6 border-2 border-[#e7f2ea]">
                     <CheckCircle className="w-8 h-8 text-[#1e7a44]" />
                   </div>
-                  <h3 className="text-xl font-semibold text-[#171b22] mb-2">Analysis Complete</h3>
-                  <p className="text-[#5c6470] text-sm">Redirecting to results...</p>
+                  <h3 className="text-xl font-semibold text-[#171b22] mb-2">Uploaded</h3>
+                  <p className="text-[#5c6470] text-sm">Analysis is running. Opening your contract...</p>
                </motion.div>
             )}
           </AnimatePresence>

@@ -48,7 +48,7 @@ export function Header() {
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search contracts and clauses"
+          placeholder="Search contracts by name"
           aria-label="Search contracts"
           className="w-full bg-white border border-[#d8d3c6] rounded-full pl-11 pr-4 py-2.5 text-sm text-[#171b22] placeholder:text-[#8a919d] focus:outline-none focus:border-[#c8102e] focus:ring-2 focus:ring-[#c8102e]/15 transition"
         />

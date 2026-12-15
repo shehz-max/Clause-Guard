@@ -131,9 +131,20 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Generate embeddings for chunks
+    // Generate embeddings for chunks. Failure here must not leave an
+    // orphan "processing" document behind.
     const chunkContents = chunks.map(c => c.content)
-    const embeddings = await createEmbeddings(chunkContents)
+    let embeddings: number[][]
+    try {
+      embeddings = await createEmbeddings(chunkContents)
+    } catch (embErr) {
+      console.error('Embedding failed:', embErr)
+      await (supabase.from('documents') as any).delete().eq('id', documentId)
+      return NextResponse.json(
+        { error: 'Could not index this contract. Please try again in a moment.' },
+        { status: 502 }
+      )
+    }
     // Dimension guard: never write vectors the database cannot search.
     if (embeddings.some((e) => !Array.isArray(e) || e.length !== EMBEDDING_DIMENSION)) {
       await (supabase.from('documents') as any).delete().eq('id', documentId)
@@ -186,7 +197,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Upload error:', error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { error: 'Upload failed. Please try again.' },
       { status: 500 }
     )
   }

@@ -1,8 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { FileText, ArrowRight } from "lucide-react";
+import { DeleteContractButton } from "@/components/dashboard/delete-contract-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Your contracts | ClauseGuard" };
 
 type Doc = {
   id: string;
@@ -41,11 +43,13 @@ export default async function DashboardPage({
   } = await supabase.auth.getUser();
 
   let docs: Doc[] = [];
+  let loadError = false;
   if (user) {
-    const { data } = await (supabase.from("documents") as any)
+    const { data, error } = await (supabase.from("documents") as any)
       .select("id, filename, status, created_at, page_count")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
+    if (error) loadError = true;
     docs = (data as Doc[]) || [];
   }
 
@@ -84,12 +88,18 @@ export default async function DashboardPage({
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Link href="/templates" className="cg-btn cg-btn-ghost">Templates</Link>
           <Link href="/upload" className="cg-btn cg-btn-red">
             Upload contract <ArrowRight className="arr w-4 h-4" />
           </Link>
         </div>
       </div>
+
+      {loadError && (
+        <div className="cg-card p-5 mb-6 border-[#e5b6bd]" role="alert">
+          <p className="font-semibold text-[#a30d26]">Your contracts could not be loaded.</p>
+          <p className="text-sm text-[#5c6470] mt-1">This is a loading problem, not an empty workspace. Please refresh in a moment.</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         {stats.map((s) => (
@@ -105,7 +115,7 @@ export default async function DashboardPage({
         {filters.map((f) => (
           <Link
             key={f.id}
-            href={f.id === "all" ? "/dashboard" : `/dashboard?status=${f.id}`}
+            href={`/dashboard?${new URLSearchParams({ ...(f.id !== "all" ? { status: f.id } : {}), ...(q ? { q } : {}) }).toString()}`}
             className={`px-4 py-2 rounded-full text-sm font-medium border transition-all hover:-translate-y-px ${
               status === f.id
                 ? "bg-[#0a0d12] text-[#f4f2ec] border-[#0a0d12]"
@@ -116,8 +126,9 @@ export default async function DashboardPage({
           </Link>
         ))}
         {q && (
-          <span className="px-4 py-2 rounded-full text-sm bg-[#fdf0f2] text-[#a30d26] border border-[#e5b6bd]">
+          <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm bg-[#fdf0f2] text-[#a30d26] border border-[#e5b6bd]">
             Search: “{q}”
+            <Link href={status !== "all" ? `/dashboard?status=${status}` : "/dashboard"} aria-label="Clear search" className="font-bold">×</Link>
           </span>
         )}
       </div>
@@ -149,7 +160,7 @@ export default async function DashboardPage({
                   <tr className="text-[#8a919d] border-b border-[#e2ded2]">
                     <th className="font-medium px-5 py-3.5">Contract</th>
                     <th className="font-medium px-3 py-3.5">Status</th>
-                    <th className="font-medium px-3 py-3.5">Updated</th>
+                    <th className="font-medium px-3 py-3.5">Uploaded</th>
                     <th className="px-5 py-3.5" aria-label="Open" />
                   </tr>
                 </thead>
@@ -173,12 +184,15 @@ export default async function DashboardPage({
                         </td>
                         <td className="px-3 py-4 text-[#5c6470] whitespace-nowrap">{when(d.created_at)}</td>
                         <td className="px-5 py-4 text-right">
-                          <Link
-                            href={`/contract/${d.id}`}
-                            className="font-semibold text-[#c8102e] hover:text-[#a30d26] whitespace-nowrap"
-                          >
-                            Open →
-                          </Link>
+                          <span className="inline-flex items-center gap-4">
+                            <DeleteContractButton id={d.id} filename={d.filename} />
+                            <Link
+                              href={`/contract/${d.id}`}
+                              className="font-semibold text-[#c8102e] hover:text-[#a30d26] whitespace-nowrap"
+                            >
+                              Open →
+                            </Link>
+                          </span>
                         </td>
                       </tr>
                     );
@@ -194,7 +208,7 @@ export default async function DashboardPage({
           <p className="text-sm text-[#5c6470] mt-1 mb-4">Latest in this workspace.</p>
           {docs.length === 0 ? (
             <p className="text-sm text-[#5c6470]">
-              Nothing yet. Upload a contract and its processing and answers will show here.
+              Nothing yet. Upload a contract and its processing status will show here.
             </p>
           ) : (
             <ul className="space-y-4">
@@ -219,7 +233,7 @@ export default async function DashboardPage({
             </ul>
           )}
           <Link href="/upload" className="cg-btn cg-btn-ghost sm mt-5">
-            Ask a contract <ArrowRight className="arr w-4 h-4" />
+            Upload a contract <ArrowRight className="arr w-4 h-4" />
           </Link>
         </aside>
       </div>

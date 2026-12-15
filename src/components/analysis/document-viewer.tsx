@@ -59,8 +59,8 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
   const pageChunks = chunks.filter(c => c.page_number === currentPage || (!c.page_number && currentPage === 1));
 
   // Filter chunks by search term
-  const filteredChunks = searchTerm 
-    ? pageChunks.filter(c => 
+  const filteredChunks = searchTerm
+    ? chunks.filter(c => 
         c.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (c.clause_title && c.clause_title.toLowerCase().includes(searchTerm.toLowerCase()))
       )
@@ -80,24 +80,26 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
         if (chunk?.page_number) {
           setCurrentPage(chunk.page_number);
         }
-        // Clear highlight after 5 seconds
-        setTimeout(() => {
-          setInternalHighlight(null);
-          if (onCitationIndexChange) onCitationIndexChange(null);
-        }, 5000);
       }
     }
   }, [activeCitationIndex, citations, chunks, onCitationIndexChange]);
 
   // Scroll to chunk when highlighted
   useEffect(() => {
+    if (highlightedChunk) {
+      const chunk = chunks.find(c => c.id === highlightedChunk);
+      if (chunk?.page_number && chunk.page_number !== currentPage && !searchTerm) {
+        setCurrentPage(chunk.page_number);
+        return;
+      }
+    }
     if (highlightedChunk && chunkRefs.current[highlightedChunk]) {
       chunkRefs.current[highlightedChunk]?.scrollIntoView({ 
         behavior: 'smooth', 
         block: 'center' 
       });
     }
-  }, [highlightedChunk]);
+  }, [highlightedChunk, chunks, currentPage, searchTerm]);
 
   // Copy chunk text with citation info
   const copyChunkWithCitation = (chunk: Chunk, index: number) => {
@@ -256,7 +258,7 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search document..."
+              placeholder="Search whole document..." aria-label="Search whole document"
               className="w-full pl-9 pr-10 py-2.5 bg-white border border-[#e2ded2] rounded-xl text-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all"
             />
             {searchTerm && (
@@ -281,7 +283,7 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
                     fontSize === size ? 'bg-white shadow text-[#171b22]' : 'text-[#5c6470] hover:text-[#3d4450]'
                   }`}
                 >
-                  {size === 'small' ? 'A' : size === 'medium' ? 'A' : 'A'}
+                  {size === 'small' ? 'A-' : size === 'medium' ? 'A' : 'A+'}
                 </button>
               ))}
             </div>
@@ -304,12 +306,6 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
                 <ZoomIn className="w-4 h-4 text-[#5c6470]" />
               </button>
             </div>
-
-            {/* Export */}
-            <button className="flex items-center gap-2 px-3 py-2 bg-[#f4f2ec] text-[#3d4450] rounded-lg text-xs font-medium hover:bg-[#e2ded2] transition-colors">
-              <Download className="w-4 h-4" />
-              Export
-            </button>
           </div>
         </div>
 
@@ -486,28 +482,6 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
                           </button>
                         </div>
                       </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Hover Actions */}
-                <AnimatePresence>
-                  {isHovered && !isHighlighted && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 5 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 5 }}
-                      className="mt-3 pt-3 border-t border-[#e2ded2] flex items-center gap-2"
-                    >
-                      <button className="text-xs text-[#5c6470] hover:text-[#1e7a44] flex items-center gap-1">
-                        <MessageSquare className="w-3 h-3" />
-                        Ask about this
-                      </button>
-                      <span className="text-[#d8d3c6]">•</span>
-                      <button className="text-xs text-[#5c6470] hover:text-[#1e7a44] flex items-center gap-1">
-                        <MapPin className="w-3 h-3" />
-                        Get related risks
-                      </button>
                     </motion.div>
                   )}
                 </AnimatePresence>
