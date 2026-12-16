@@ -6,6 +6,7 @@ import { AppError } from '@/lib/errors';
 import { runAnalysisPipeline } from '@/lib/analysis/pipeline';
 import { assessIndexing, INCOMPLETE_MESSAGE } from '@/lib/indexing-gate';
 import { isMissingSchemaError } from '@/lib/auth/require-user';
+import { deriveContractStatus } from '@/lib/contract-status';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -98,7 +99,9 @@ export async function GET(request: Request) {
     // chain went quiet (function killed, chain fetch lost, tab
     // closed mid-backoff) gets re-kicked by the poll itself. The
     // pipeline lock makes concurrent kicks harmless.
-    if (document.status === 'processing') {
+    // Never re-kick a terminal analysis: phase complete + a lost
+    // status write is Partial/Ready (derived below), not work.
+    if (document.status === 'processing' && state?.phase !== 'complete') {
       const lastUpdate = state?.updated_at
         ? new Date(state.updated_at).getTime()
         : new Date(document.created_at).getTime();
@@ -114,19 +117,39 @@ export async function GET(request: Request) {
       }
     }
 
-    const progressMap: Record<string, number> = {
-      'analyzed': 100,
-      'error': -1,
-      'failed': -1
-    };
+    // Single derived status, same helper as dashboard and contract
+    // page: terminal-degraded is 'partial', never 'processing', even
+    // if the documents.status write above was lost. Raw `status`
+    // stays for existing pollers; derived_status is the truth.
+    const derived = deriveContractStatus({
+      documentStatus: document.status,
+      errorMessage: document.error_message,
+      metadata: analysisRow?.metadata,
+    });
 
     const response = {
       id: document.id,
       filename: document.filename,
       status: document.status,
-      progress: document.status === 'processing'
+      derived_status: derived.status,
+      derived_label: derived.label,
+      phase: derived.phase,
+      failed_groups: derived.failedGroups,
+      degraded: derived.degraded,
+      last_error: derived.lastError,
+      coverage: {
+        total_sections: derived.coverage.totalSections,
+        detailed_sections: derived.coverage.detailedSections,
+        fallback_sections: derived.coverage.fallbackSections,
+        preview_sections: derived.coverage.previewSections,
+        groups_total: derived.coverage.groupsTotal,
+        groups_failed: derived.coverage.groupsFailed,
+        note: derived.coverage.note,
+        progress_note: derived.coverage.progressNote,
+      },
+      progress: derived.status === 'processing'
         ? (progressInfo?.percent ?? 5)
-        : (progressMap[document.status] ?? 0),
+        : derived.status === 'needs_attention' ? -1 : 100,
       progressInfo,
       pageCount: document.page_count,
       createdAt: document.created_at,
@@ -134,8 +157,11 @@ export async function GET(request: Request) {
         ? document.ingestion_warnings
         : [],
       indexing: indexing.state,
-      error: ['error','failed'].includes(document.status) ? document.error_message : null,
-      analysis: analysisRow && document.status === 'analyzed' ? {
+      error: derived.status === 'needs_attention'
+        ? (document.error_message || derived.lastError)
+        : null,
+      analysis: analysisRow &&
+        (derived.status === 'ready' || derived.status === 'partial') ? {
         id: analysisRow.id,
         riskScore: analysisRow.overall_risk_score,
         riskLevel: analysisRow.risk_level,

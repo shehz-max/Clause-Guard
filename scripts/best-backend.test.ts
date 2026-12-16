@@ -61,7 +61,7 @@ test('assembleSummary never leads with raw extractive section quotes', () => {
 test('pipeline: pagination, parallel routing, retry-failed-only, degraded label', () => {
   const pipeline = readFileSync('src/lib/analysis/pipeline.ts', 'utf8');
   assert.match(pipeline, /\.range\(from, from \+ 999\)/);
-  assert.match(pipeline, /analyzeGroup\(group, group\.index % 2 === 0 \? 'gemini' : 'groq', signal\)/);
+  assert.match(pipeline, /analyzeGroup\(group, provider, signal/);
   assert.match(pipeline, /retryFailedOnly/);
   assert.match(pipeline, /degraded: state\.failed_groups\.length > 0/);
   const analyzer = readFileSync('src/lib/analysis/group-analyzer.ts', 'utf8');

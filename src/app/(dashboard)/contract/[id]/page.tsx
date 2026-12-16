@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ContractTabs } from "./tabs"; 
 import { ExportButton } from "@/components/analysis/export-button";
 import { ChevronLeft, Calendar } from "lucide-react";
+import { deriveContractStatus } from "@/lib/contract-status";
 import Link from "next/link";
 
 export default async function ContractDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -56,8 +57,18 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
   }
   doc.chunks = chunks;
 
-  const ready = doc.status === "analyzed";
-  const failed = ["failed", "error"].includes(doc.status);
+  // Single derived status (documents.status + analysis phase /
+  // degraded / coverage): terminal-degraded is Partial analysis,
+  // never green Ready and never Processing, even when the final
+  // documents.status write was lost.
+  const derived = deriveContractStatus({
+    documentStatus: doc.status,
+    errorMessage: doc.error_message,
+    metadata: analysis?.metadata,
+  });
+  const ready = derived.status === "ready";
+  const partial = derived.status === "partial";
+  const failed = derived.status === "needs_attention";
 
   return (
     <div className="max-w-6xl mx-auto pb-12">
@@ -82,19 +93,21 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
             {doc.page_count ? <span>{doc.page_count} {doc.page_count === 1 ? "page" : "pages"}</span> : null}
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                ready
+                partial
+                  ? "bg-[#f7ecd4] text-[#9a6206]"
+                  : ready
                   ? "bg-[#e7f2ea] text-[#1e7a44]"
                   : failed
                     ? "bg-[#f7ecd4] text-[#9a6206]"
                     : "bg-[#f4f2ec] text-[#5c6470]"
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${ready ? "bg-[#1e7a44]" : failed ? "bg-[#9a6206]" : "bg-[#8a919d] animate-pulse"}`} />
-              {ready ? "Ready to search" : failed ? "Needs attention" : doc.status === "indexing" ? "Indexing" : "Processing"}
+              <span className={`w-1.5 h-1.5 rounded-full ${partial ? "bg-[#9a6206]" : ready ? "bg-[#1e7a44]" : failed ? "bg-[#9a6206]" : "bg-[#8a919d] animate-pulse"}`} />
+              {partial ? "Partial analysis" : ready ? "Ready to search" : failed ? "Needs attention" : doc.status === "indexing" ? "Indexing" : derived.label}
             </span>
           </div>
         </div>
-        {analysis && ready ? <ExportButton document={doc} analysis={analysis} /> : null}
+        {analysis && (ready || partial) ? <ExportButton document={doc} analysis={analysis} /> : null}
       </div>
 
       {ingestionWarnings.length > 0 && (

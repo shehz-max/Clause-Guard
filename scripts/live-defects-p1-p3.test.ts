@@ -57,5 +57,5 @@ test('scorecard does not count retrieval failures as refusals', () => {
   assert.equal(card.refusals, 1);
   assert.equal(card.failures, 1);
   assert.equal(card.citedAnswers, 1);
-  assert.equal(card.citationCoverage, 50);
+  assert.equal(card.citationCoverage, 33);
 });

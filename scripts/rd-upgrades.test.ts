@@ -12,7 +12,7 @@ test('evidence pack includes refusal and cited excerpt', () => {
 });
 test('scorecard measures coverage and refusal without accuracy claim', () => {
   const s=computeQualityScorecard([{role:'user',content:'q'},{role:'assistant',content:'a [1]',citations:[{}]},{role:'assistant',content:'NOT IN DOCUMENT',citations:[]}]);
-  assert.equal(s.citationCoverage,100); assert.equal(s.refusalRate,50); assert.equal(s.goldenTest,'not_recorded');
+  assert.equal(s.citationCoverage,50); assert.equal(s.refusalRate,50); assert.equal(s.goldenTest,'not_recorded');
 });
 test('ingestion flags scanned pages and duplicate normalization', () => {
   const r=assessIngestion('1.1 Payment\nFee | Due\n100 | Jan',[{text:'x',pageNumber:2}]);

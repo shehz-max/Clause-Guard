@@ -3,6 +3,7 @@ import Link from "next/link";
 import { FileText, ArrowRight } from "lucide-react";
 import { DeleteContractButton } from "@/components/dashboard/delete-contract-button";
 import { computeQualityScorecard } from "@/lib/quality/scorecard";
+import { deriveContractStatus, type DerivedStatus } from "@/lib/contract-status";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your contracts | ClauseGuard" };
@@ -13,12 +14,35 @@ type Doc = {
   status: string;
   created_at: string;
   page_count?: number | null;
+  // Slim analyses.metadata subset (see query below); full metadata
+  // carries every group result and must not ship to a list page.
+  analyses?: Array<Record<string, any>> | Record<string, any> | null;
 };
 
-function statusPill(status: string) {
-  if (status === "analyzed")
+/** One derived status for pill, counts and filters alike, so a
+ *  terminal-degraded contract can never read Processing here while
+ *  the contract page says Partial (or vice versa). */
+function derivedOf(d: Doc): DerivedStatus {
+  const row = Array.isArray(d.analyses) ? d.analyses[0] : d.analyses;
+  return deriveContractStatus({
+    documentStatus: d.status,
+    metadata: row
+      ? {
+          degraded: row.degraded,
+          degraded_groups: row.degraded_groups,
+          coverage_complete: row.coverage_complete,
+          phase: row.phase,
+        }
+      : null,
+  }).status;
+}
+
+function statusPill(status: DerivedStatus) {
+  if (status === "ready")
     return { label: "Ready", cls: "bg-[#e7f2ea] text-[#1e7a44]", dot: "bg-[#1e7a44]" };
-  if (status === "failed" || status === "error")
+  if (status === "partial")
+    return { label: "Partial", cls: "bg-[#f7ecd4] text-[#9a6206]", dot: "bg-[#9a6206]" };
+  if (status === "needs_attention")
     return { label: "Needs attention", cls: "bg-[#f7ecd4] text-[#9a6206]", dot: "bg-[#9a6206]" };
   return { label: "Processing", cls: "bg-[#f4f2ec] text-[#5c6470]", dot: "bg-[#8a919d]" };
 }
@@ -46,10 +70,26 @@ export default async function DashboardPage({
   let docs: Doc[] = [];
   let loadError = false;
   if (user) {
-    const { data, error } = await (supabase.from("documents") as any)
-      .select("id, filename, status, created_at, page_count")
+    const listQuery = (columns: string) => (supabase.from("documents") as any)
+      .select(columns)
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
+    // Slim metadata subset via JSON paths: enough to derive
+    // partial vs ready vs still-processing without shipping
+    // state.results for every contract. If the embedded select
+    // ever errors, fall back to the plain list (derived status
+    // then rests on documents.status alone) instead of an
+    // empty dashboard.
+    let { data, error } = await listQuery(
+      "id, filename, status, created_at, page_count, " +
+      "analyses(degraded:metadata->degraded, degraded_groups:metadata->degraded_groups, " +
+      "coverage_complete:metadata->coverage_complete, phase:metadata->state->>phase)"
+    );
+    if (error) {
+      ({ data, error } = await listQuery(
+        "id, filename, status, created_at, page_count"
+      ));
+    }
     if (error) loadError = true;
     docs = (data as Doc[]) || [];
   }
@@ -59,21 +99,27 @@ export default async function DashboardPage({
     const { data: chatRows } = await (supabase.from("chat_messages") as any).select("role, content, citations, created_at").in("document_id", docs.map(d => d.id)).order("created_at", { ascending: true });
     scorecard = computeQualityScorecard(chatRows || []);
   }
-  const ready = docs.filter((d) => d.status === "analyzed").length;
-  const processing = docs.filter((d) => !["analyzed", "failed", "error"].includes(d.status)).length;
-  const attention = docs.filter((d) => ["failed", "error"].includes(d.status)).length;
+  const derived = new Map(docs.map((d) => [d.id, derivedOf(d)]));
+  const countOf = (s: DerivedStatus) =>
+    docs.filter((d) => derived.get(d.id) === s).length;
+  const ready = countOf("ready");
+  const partial = countOf("partial");
+  const processing = countOf("processing");
+  const attention = countOf("needs_attention");
 
   const filtered = docs.filter((d) => {
     if (q && !d.filename.toLowerCase().includes(q.toLowerCase())) return false;
-    if (status === "ready") return d.status === "analyzed";
-    if (status === "processing") return !["analyzed", "failed", "error"].includes(d.status);
-    if (status === "attention") return ["failed", "error"].includes(d.status);
+    if (status === "ready") return derived.get(d.id) === "ready";
+    if (status === "partial") return derived.get(d.id) === "partial";
+    if (status === "processing") return derived.get(d.id) === "processing";
+    if (status === "attention") return derived.get(d.id) === "needs_attention";
     return true;
   });
 
   const filters = [
     { id: "all", label: "All contracts" },
     { id: "ready", label: "Ready" },
+    { id: "partial", label: "Partial" },
     { id: "processing", label: "Processing" },
     { id: "attention", label: "Needs attention" },
   ];
@@ -86,6 +132,7 @@ export default async function DashboardPage({
           <h1 className="text-3xl leading-[1.1] text-[#171b22]">Your contracts</h1>
           <p className="text-sm text-[#5c6470] mt-1.5">
             {docs.length} {docs.length === 1 ? "contract" : "contracts"} · {ready} ready
+            {partial ? ` · ${partial} partial` : ""}
             {processing ? ` · ${processing} processing` : ""}
             {attention ? ` · ${attention} needs attention` : ""}
             {scorecard.questions ? ` · ${scorecard.questions} questions asked${scorecard.citationCoverage !== null ? `, ${scorecard.citationCoverage}% cited` : ""}` : ""}
@@ -159,7 +206,7 @@ export default async function DashboardPage({
                 </thead>
                 <tbody>
                   {filtered.map((d) => {
-                    const pill = statusPill(d.status);
+                    const pill = statusPill(derived.get(d.id) ?? "processing");
                     return (
                       <tr key={d.id} className="border-b border-[#e2ded2] last:border-0 hover:bg-[#faf8f2] transition-colors">
                         <td className="px-5 py-4">

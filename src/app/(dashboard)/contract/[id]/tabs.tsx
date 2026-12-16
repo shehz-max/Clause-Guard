@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import { SummaryPanel } from "@/components/analysis/summary-panel";
+import { deriveContractStatus } from "@/lib/contract-status";
 import { FileText, ShieldAlert, FileCheck, MessageSquare, Loader2, RefreshCw, AlertTriangle, BookOpen } from "lucide-react";
 
 const panelLoading = () => (
@@ -29,13 +30,24 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
     (a: any, b: any) => (a.chunk_index ?? 0) - (b.chunk_index ?? 0)
   );
   const hasChunks = chunks.length > 0;
-  const isFailed = ["error", "failed"].includes(document.status);
-  // Analysis runs in background slices and persists partial progress
-  // in the analyses row; only the document status says "done". A
-  // partial row must never render as a finished review.
-  const isProcessing = document.status === "processing";
-  const showAnalysis = !!analysis && !isProcessing && !isFailed;
+  // Single derived status, same helper as dashboard/contract page/
+  // status API: a terminal-degraded analysis (phase complete, groups
+  // failed) is Partial and shows its review, even if documents.status
+  // still says "processing"; a genuinely in-flight row never renders
+  // as a finished review.
+  const derived = deriveContractStatus({
+    documentStatus: document.status,
+    errorMessage: document.error_message,
+    metadata: analysis?.metadata,
+  });
+  const isFailed = derived.status === "needs_attention";
+  const isProcessing = derived.status === "processing";
+  const showAnalysis = !!analysis && (derived.status === "ready" || derived.status === "partial");
   const [progressInfo, setProgressInfo] = useState<any>(analysis?.metadata?.progress || null);
+  // Split coverage wording from the status poll (detailed vs
+  // extractive-fallback sections); seeded from server metadata.
+  const [polledCoverage, setPolledCoverage] = useState<any>(null);
+  const coverage = polledCoverage || derived.coverage;
 
   const [activeTab, setActiveTab] = useState("summary");
   const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
@@ -67,8 +79,13 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
         const res = await fetch(`/api/contract/status?id=${document.id}`, { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
         const status = data?.data?.status;
+        const derivedStatus = data?.data?.derived_status;
         if (!stopped && data?.data?.progressInfo) setProgressInfo(data.data.progressInfo);
-        if (!stopped && (status === "analyzed" || status === "error" || status === "failed")) {
+        if (!stopped && data?.data?.coverage) setPolledCoverage(data.data.coverage);
+        if (!stopped && (
+          (derivedStatus && derivedStatus !== "processing") ||
+          status === "analyzed" || status === "error" || status === "failed"
+        )) {
           router.refresh();
         }
       } catch {
@@ -132,9 +149,11 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
           <div>
             <h3 className="text-xl font-bold text-[#171b22] mb-1">Analysing your contract, section by section…</h3>
             <p className="text-[#5c6470]">
-              {progressInfo?.groups_total
-                ? `Reviewed ${progressInfo.chunks_reviewed} of ${progressInfo.chunks_total} sections (${progressInfo.percent}%). `
-                : ""}
+              {/* Split wording: detailed-reviewed sections only.
+                  progressInfo.chunks_reviewed also counts extractive
+                  fallback, which is how "Reviewed 31 of 31" appeared
+                  next to 4 failed groups. */}
+              {(coverage?.progressNote || coverage?.progress_note) ? `${coverage.progressNote || coverage.progress_note} ` : ""}
               Every section is read before the review is shown. This page updates itself; Ask and Document already work.
             </p>
             {progressInfo?.groups_total ? (
@@ -150,9 +169,9 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
 
   return (
     <div className="cg-card overflow-hidden">
-      {showAnalysis && analysis?.metadata?.coverage_complete === false ? (
+      {showAnalysis && derived.status === "partial" ? (
         <div className="mx-4 sm:mx-6 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f7ecd4] px-4 py-3 text-sm text-[#9a6206]">
-          <span>{analysis.metadata.coverage_note || "Some sections could not be analyzed."}</span>
+          <span>{derived.coverage.note || "Some sections could not be analyzed in detail."}</span>
           <button onClick={retryAnalysis} disabled={retrying} className="cg-btn cg-btn-red sm disabled:opacity-60">
             <RefreshCw className={`w-4 h-4 ${retrying ? "animate-spin" : ""}`} />
             {retrying ? "Re-analyzing…" : "Retry analysis"}
@@ -188,7 +207,7 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
           )}
           {activeTab === "risks" && (
             <motion.div key="risks" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              {showAnalysis ? <RiskTable risks={analysis?.risks || []} coverageNote={analysis?.metadata?.coverage_note} /> : processingPanel}
+              {showAnalysis ? <RiskTable risks={analysis?.risks || []} coverageNote={derived.coverage.note || undefined} /> : processingPanel}
             </motion.div>
           )}
           {activeTab === "clauses" && (

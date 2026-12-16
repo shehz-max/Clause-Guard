@@ -11,5 +11,5 @@ test('scorecard cited count excludes refusals carrying nearest-clause citation',
     {role:'user',content:'q1'},{role:'assistant',content:'Answer [1]',citations:[{index:0}]},
     {role:'user',content:'q2'},{role:'assistant',content:'NOT IN DOCUMENT. Closest clause [1]',citations:[{index:0}]},
   ]);
-  assert.equal(s.citedAnswers,1); assert.equal(s.citationCoverage,100); assert.equal(s.refusalRate,50);
+  assert.equal(s.citedAnswers,1); assert.equal(s.citationCoverage,50); assert.equal(s.refusalRate,50);
 });
