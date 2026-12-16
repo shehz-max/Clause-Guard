@@ -46,3 +46,50 @@ export function formatContextWithCitations(chunks: ChunkMatch[]): string {
     return `[${index + 1}] Section: ${chunk.clause_title || 'Unknown Section'}\n${chunk.content}`;
   }).join('\n\n');
 }
+
+export interface CitationValidation {
+  valid: boolean;
+  text: string;
+  citedNumbers: number[];
+  invalidNumbers: number[];
+  uncitedSentences: string[];
+}
+
+/**
+ * Post-generation cite-or-refuse gate. A citation marker is evidence only
+ * when it points at a retrieved chunk; invented/out-of-range markers are
+ * removed, and an answer with no surviving citation (or with a factual
+ * sentence carrying no citation) is rejected by the caller.
+ */
+export function validateAnswerCitations(text: string, citationCount: number): CitationValidation {
+  const invalid = new Set<number>();
+  const cited = new Set<number>();
+  const cleaned = text.replace(/\[(\d+)\]/g, (marker, raw) => {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > citationCount) {
+      invalid.add(n);
+      return "";
+    }
+    cited.add(n);
+    return marker;
+  }).replace(/[ \t]{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
+
+  const sentences = cleaned
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const uncitedSentences = sentences.filter((sentence) => {
+    if (/\[\d+\]/.test(sentence)) return false;
+    // Headings/labels and explicit uncertainty are not factual claims.
+    if (sentence.length < 25 || /^(not in document|i could not|the contract does not state)\b/i.test(sentence)) return false;
+    return /[a-z]{3,}/i.test(sentence);
+  });
+
+  return {
+    valid: cited.size > 0 && uncitedSentences.length === 0,
+    text: cleaned,
+    citedNumbers: [...cited].sort((a, b) => a - b),
+    invalidNumbers: [...invalid].sort((a, b) => a - b),
+    uncitedSentences,
+  };
+}

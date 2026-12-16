@@ -54,18 +54,17 @@ export async function generateNegotiationLanguage(
 Given the identified risks in this contract, generate specific replacement language that:
 1. Addresses the concern in the risk
 2. Is acceptable to both parties (reasonable)
-3. Follows industry standards
+3. Is clearly a draft for counsel review, not legal advice
 4. Protects your client's interests
 
 For each risk, provide:
 - original_text: The problematic clause text (from the contract)
 - suggested_replacement: Exact replacement language (ready to paste into contract)
 - explanation: Why this replacement addresses the risk
-- justification: The legal/business reasoning for requesting this change
-- industry_precedent: What industry standards say about this (e.g., "SaaS contracts typically cap liability at 1x annual fees")
+- justification: The practical reason for requesting this change, based only on the identified risk
 - what_to_say: A professional sentence you can say to the other party to request this change
 
-Output as JSON array with keys: original_text, suggested_replacement, explanation, justification, industry_precedent, what_to_say.
+Output as JSON array with keys: original_text, suggested_replacement, explanation, justification, what_to_say. Do not claim industry standards, precedent, enforceability or legal effect.
 If a risk doesn't need negotiation language (already good), return null for that item.
 
 RISKS IDENTIFIED:
@@ -91,14 +90,15 @@ ${relevantText}
         n && n.original_text && risk.description.toLowerCase().includes(n.original_text.toLowerCase().slice(0, 50))
       );
       
+      const norm = (v:string) => v.replace(/\s+/g,' ').trim().toLowerCase();
+      const originalVerified = !!negotiation?.original_text && chunks.some((c:any) => norm(c.content || '').includes(norm(negotiation.original_text).slice(0, 160)));
       return {
         ...risk,
-        negotiation: negotiation ? {
+        negotiation: negotiation && originalVerified ? {
           original_text: negotiation.original_text || risk.description,
           suggested_replacement: negotiation.suggested_replacement || risk.recommendation,
           explanation: negotiation.explanation || '',
           justification: negotiation.justification || '',
-          industry_precedent: negotiation.industry_precedent,
           what_to_say: negotiation.what_to_say,
         } : undefined
       };
@@ -132,10 +132,9 @@ Provide:
 1. suggested_replacement: Exact text to replace the problematic clause
 2. explanation: Why this addresses the risk
 3. justification: The reasoning to give the other party
-4. industry_precedent: Industry standard for this type of clause
 5. what_to_say: A professional sentence to request this change
 
-Output as JSON with those 5 keys only. No markdown.`;
+Output as JSON with suggested_replacement, explanation, justification and what_to_say only. No markdown. Do not claim industry standards, precedent, enforceability or legal effect.`;
 
   try {
     const { text } = await generateText({
