@@ -201,9 +201,77 @@ export function mergeRisks(results: MapResult[]): any[] {
       }
     }
   }
-  return [...byKey.values()].sort(
-    (a, b) => (SEVERITY_RANK[b.severity] || 0) - (SEVERITY_RANK[a.severity] || 0),
-  );
+
+  // Second pass: consolidate generic duplicates. Evidence-identity
+  // dedupe alone left the live hard test with 7 identical "Broad
+  // indemnity" cards and 6 identical non-compete cards: extractive
+  // patterns (and sometimes the model) repeat the same title,
+  // description and recommendation for every matching sentence.
+  // Those are one issue found in several places, so collapse them
+  // and keep every occurrence for audit. Risks with clause-specific
+  // descriptions differ in the key and stay separate findings.
+  const consolidated = new Map<string, any>();
+  for (const risk of byKey.values()) {
+    const description = String(risk.description || '').replace(/\s+Found in \d+ places?:.*$/i, '').trim();
+    const genericKey = [
+      norm(risk.risk_type || ''),
+      norm(risk.title),
+      norm(description),
+      norm(risk.recommendation || ''),
+    ].join('|');
+    const occurrences = Array.isArray(risk.occurrences) && risk.occurrences.length
+      ? risk.occurrences
+      : [{
+          clause_title: risk.clause_title || null,
+          page_number: risk.page_number ?? null,
+          chunk_id: risk.chunk_id || null,
+          evidence_id: risk.evidence_id || null,
+          source_quote: risk.source_quote || null,
+        }];
+    const existing = consolidated.get(genericKey);
+    if (!existing) {
+      consolidated.set(genericKey, {
+        ...risk,
+        description,
+        occurrences,
+        occurrence_count: occurrences.length,
+      });
+      continue;
+    }
+    const mergedOccurrences = [...existing.occurrences];
+    for (const occurrence of occurrences) {
+      const key = `${occurrence.chunk_id || ''}|${occurrence.evidence_id || ''}|${norm(occurrence.source_quote || '')}`;
+      if (!mergedOccurrences.some((item: any) => `${item.chunk_id || ''}|${item.evidence_id || ''}|${norm(item.source_quote || '')}` === key)) {
+        mergedOccurrences.push(occurrence);
+      }
+    }
+    const keepNew = (SEVERITY_RANK[risk.severity] || 0) > (SEVERITY_RANK[existing.severity] || 0);
+    consolidated.set(genericKey, {
+      ...(keepNew ? risk : existing),
+      description,
+      severity: keepNew ? risk.severity : existing.severity,
+      verified: existing.verified === true && risk.verified === true,
+      verification_status: existing.verified === true && risk.verified === true ? 'verified' : 'unverified',
+      extractive_fallback: Boolean(existing.extractive_fallback || risk.extractive_fallback),
+      occurrences: mergedOccurrences,
+      occurrence_count: mergedOccurrences.length,
+    });
+  }
+
+  return [...consolidated.values()]
+    .map((risk) => {
+      if (!risk.occurrence_count || risk.occurrence_count < 2) return risk;
+      const titles = [...new Set(risk.occurrences.map((item: any) => item.clause_title).filter(Boolean))];
+      const where = titles.length ? `: ${titles.slice(0, 4).join(', ')}${titles.length > 4 ? ` and ${titles.length - 4} more` : ''}` : '';
+      return {
+        ...risk,
+        description: `${risk.description} Found in ${risk.occurrence_count} places${where}.`.trim(),
+      };
+    })
+    .sort(
+      (a, b) => (SEVERITY_RANK[b.severity] || 0) - (SEVERITY_RANK[a.severity] || 0)
+        || (b.occurrence_count || 1) - (a.occurrence_count || 1),
+    );
 }
 
 function firstSentences(text: string, maxChars = 320): string {

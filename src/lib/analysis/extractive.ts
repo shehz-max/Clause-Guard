@@ -230,7 +230,11 @@ export function extractiveRisks(group: MapGroup): any[] {
           /\b(aggregate liability|liability cap|cap(ped)? at|shall not exceed|maximum aggregate|greater of[^.]{0,60}charges)\b/i.test(unit.text) &&
           !/\b(unlimited liability|liability (is|shall be) unlimited)\b/i.test(sentence)
         ) continue;
-        const key = `${rule.title}|${unit.chunkId}|${sentence.toLowerCase()}`;
+        // One extractive card per pattern per clause: every
+        // "indemnify" sentence in a section is the same generic
+        // finding, not a new risk. mergeRisks consolidates the
+        // same generic finding across clauses with occurrences.
+        const key = `${rule.title}|${unit.chunkId}`;
         if (seen.has(key)) continue;
         seen.add(key);
         risks.push({
