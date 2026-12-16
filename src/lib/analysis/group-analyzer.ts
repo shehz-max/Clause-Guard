@@ -1,7 +1,43 @@
 import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
+import { generateGeminiText } from '../gemini';
 import type { MapGroup, MapResult } from './map-reduce';
+
+/**
+ * Provider chain for analysis generation. A group prompt is ~2k
+ * input tokens with a 1.4k output cap; on the Groq free tier's
+ * per-minute token budget two such calls burst the minute, so
+ * 6-7 of ~11 groups on a long contract 429'd through all retries
+ * and landed as extractive-only with 0 risks. Gemini's free tier
+ * is request-limited but token-generous, so it goes first (the
+ * pipeline paces calls under its RPM), Groq is the fallback when
+ * Gemini errors or is quota-blocked, and the deterministic
+ * extractive result (extractive.ts) is the last resort in the
+ * pipeline when both providers fail a group.
+ */
+async function generateAnalysisText(
+  prompt: string,
+  options: { json?: boolean; maxTokens: number },
+): Promise<string> {
+  try {
+    return await generateGeminiText(prompt, {
+      json: options.json,
+      maxOutputTokens: options.maxTokens,
+    });
+  } catch (geminiErr: any) {
+    console.error(
+      '[Analysis] Gemini generation failed, falling back to Groq:',
+      geminiErr?.message || geminiErr,
+    );
+    const { text } = await generateText({
+      model: models.fast,
+      prompt,
+      maxTokens: options.maxTokens,
+    });
+    return text;
+  }
+}
 
 /**
  * One map call per chunk group: summary points, risks, clause
@@ -33,11 +69,7 @@ SECTIONS:
 ${sections}
 `;
 
-  const { text } = await generateText({
-    model: models.fast,
-    prompt,
-    maxTokens: 1800,
-  });
+  const text = await generateAnalysisText(prompt, { json: true, maxTokens: 1400 });
   const parsed = parseLlmJson<any>(text);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Group analysis returned no JSON object');
@@ -66,11 +98,7 @@ ${points.map((p) => `- ${p}`).join('\n')}
 ${riskTitles.length ? `\nFLAGGED RISKS: ${riskTitles.slice(0, 8).join('; ')}` : ''}
 
 Respond with the summary text only.`;
-  const { text } = await generateText({
-    model: models.fast,
-    prompt,
-    maxTokens: 400,
-  });
+  const text = await generateAnalysisText(prompt, { maxTokens: 400 });
   const summary = text.replace(/\s+/g, ' ').trim();
   if (summary.length < 40) throw new Error('Reduce summary too short');
   return summary;

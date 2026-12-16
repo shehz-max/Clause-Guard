@@ -3,12 +3,14 @@ import { createAdminClient } from '../supabase/server';
 import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
+import { generateGeminiText } from '../gemini';
 import { validateCitedKeyDates } from '../key-dates';
 import { stripConfidence } from './coverage';
 import { generateNegotiationLanguage } from './negotiation-generator';
 import { calculateRiskScore } from './scorer';
 import { retryDelayMs, withTimeout } from './retry';
 import { analyzeGroup, reduceSummary } from './group-analyzer';
+import { extractiveGroupResult } from './extractive';
 import {
   groupChunks,
   mergeRisks,
@@ -45,7 +47,10 @@ export { retryDelayMs } from './retry';
 const SLICE_BUDGET_MS = 42000;
 const MIN_GROUP_WINDOW_MS = 12000;
 const GROUP_CALL_TIMEOUT_MS = 30000;
-const MIN_CALL_GAP_MS = 7000;
+// Gemini-first generation (group-analyzer.ts) is request-limited
+// (~10 RPM free tier): pace calls at 8s so map + reduce + checklist
+// calls together stay under the minute cap instead of bursting it.
+const MIN_CALL_GAP_MS = 8000;
 const MAX_GROUP_ATTEMPTS = 3;
 const MAX_REDUCE_ATTEMPTS = 3;
 const MAX_SLICES = 60;
@@ -317,18 +322,13 @@ export async function runAnalysisPipeline(
           // Exhausted: record honestly, keep an extractive result so
           // clause coverage still lists these sections, move on.
           state.failed_groups = [...new Set([...state.failed_groups, group.index])];
+          // Deterministic extractive result, not an empty one: keyword
+          // risks with exact quotes + section-opening summary points,
+          // so quota exhaustion never reads as "0 risks" on a contract
+          // full of uncapped liability. Still recorded as failed.
           state.results = [
             ...state.results.filter((r) => r.group_index !== group.index),
-            {
-              group_index: group.index,
-              chunk_ids: group.chunkIds,
-              summary_points: group.units
-                .filter((u) => u.clauseTitle)
-                .map((u) => `Section "${u.clauseTitle}" is present; detailed analysis of it did not complete.`),
-              risks: [],
-              clauses: [],
-              key_dates: [],
-            },
+            extractiveGroupResult(group),
           ];
           state.next_group += 1;
           state.next_attempt_at = 0;
@@ -537,7 +537,12 @@ ${bps.map((bp: any) => `${bp.title}: ${bp.content}`).join('\n')}
 CLAUSE DIGEST:
 ${clauseDigest}
 `;
-  const { text } = await generateText({ model: models.fast, prompt, maxTokens: 700 });
+  let text: string;
+  try {
+    text = await generateGeminiText(prompt, { json: true, maxOutputTokens: 700 });
+  } catch {
+    ({ text } = await generateText({ model: models.fast, prompt, maxTokens: 700 }));
+  }
   const comparisons = parseLlmJson<any[]>(text);
   if (!Array.isArray(comparisons)) return [];
   const sourceTitles = new Set(bps.map((bp: any) => String(bp.title || '').trim().toLowerCase()));
