@@ -187,7 +187,7 @@ export default async function DashboardPage({
                         <td className="px-5 py-4">
                           <p className="font-semibold text-[#171b22] leading-snug">{d.filename}</p>
                           <p className="text-xs text-[#8a919d] mt-0.5">
-                            {d.page_count ? `${d.page_count} pages · ` : ""}
+                            {d.page_count ? `${d.page_count} ${d.page_count === 1 ? "page" : "pages"} · ` : ""}
                             {d.filename.split(".").pop()?.toUpperCase()}
                           </p>
                         </td>

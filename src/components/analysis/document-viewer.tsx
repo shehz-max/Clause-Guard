@@ -158,7 +158,7 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
               <div className="flex items-center gap-3 text-xs text-[#5c6470]">
                 <span>{chunks.length} sections</span>
                 <span>•</span>
-                <span>{pages.length} pages</span>
+                <span>{pages.length} {pages.length === 1 ? "page" : "pages"}</span>
                 {citations.length > 0 && (
                   <>
                     <span>•</span>

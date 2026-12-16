@@ -1,6 +1,7 @@
 import { ShieldAlert, TrendingUp, CheckCircle, Zap } from "lucide-react";
 import { motion } from "framer-motion";
 import { DeadlineTimeline } from "./deadline-timeline";
+import { stripMarkdown } from "@/lib/text/markdown";
 
 export function SummaryPanel({ analysis }: { analysis: any }) {
   if (!analysis) return null;
@@ -70,7 +71,7 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
         <div className="p-4 sm:p-6 lg:p-8">
           <div className="bg-[#f4f2ec] p-6 rounded-xl border border-[#e2ded2]">
             <p className="text-base leading-relaxed text-[#3d4450] whitespace-pre-wrap">
-              {analysis.summary}
+              {stripMarkdown(analysis.summary || "")}
             </p>
           </div>
         </div>
