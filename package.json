@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test scripts/p0-ai-fixes.test.ts scripts/rd-upgrades.test.ts"
   },
   "dependencies": {
     "@ai-sdk/groq": "1.0.0",

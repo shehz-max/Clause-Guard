@@ -1,5 +1,6 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
+import { ANALYSIS_LIMITS } from './coverage';
 
 export interface ClauseAnalysis {
   clause_title: string;
@@ -50,7 +51,7 @@ function extractKeyTerms(content: string): string[] {
 
 export async function analyzeClauses(chunks: any[]): Promise<ClauseAnalysis[]> {
   // We only analyze chunks that clearly have a clause_title
-  const titledChunks = chunks.filter((c: any) => c.clause_title).slice(0, 10);
+  const titledChunks = chunks.filter((c: any) => c.clause_title).slice(0, ANALYSIS_LIMITS.clauseChunks);
 
   if (titledChunks.length === 0) return [];
 

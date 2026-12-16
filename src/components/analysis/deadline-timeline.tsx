@@ -109,12 +109,10 @@ function DateCard({ date, index }: { date: any; index: number }) {
             <p className={`text-sm font-medium ${cat.color}`}>
               {formattedDate}
             </p>
-            {date.description && (
-              <p className="text-xs text-[#5c6470] truncate max-w-[200px]">
-                {date.description}
-              </p>
-            )}
+            {date.description && <p className="text-xs text-[#5c6470]">{date.description}</p>}
           </div>
+          {date.source_quote && <blockquote className="mt-3 text-xs leading-relaxed text-[#3d4450] bg-white/70 border-l-2 border-[#c8102e] pl-3 py-1">“{date.source_quote}”<span className="block text-[#8a919d] mt-1">{date.clause_title || 'Source clause'}{date.page_number ? ` · page ${date.page_number}` : ''}</span></blockquote>}
+          {!date.source_quote && <p className="mt-2 text-xs text-[#9a6206]">Legacy date without a recorded citation. Re-run analysis to cite it.</p>}
         </div>
       </div>
     </motion.div>
@@ -134,7 +132,7 @@ function ExportCalendarButton({ keyDates }: { keyDates: any[] }) {
 DTSTART;VALUE=DATE:${startDate}
 DTEND;VALUE=DATE:${endDate}
 SUMMARY:${d.label}
-DESCRIPTION:${d.category} - ${d.urgency} urgency
+DESCRIPTION:${d.category} - ${d.urgency} urgency${d.source_quote ? ` - Source: ${String(d.source_quote).replace(/\n/g,' ')}` : ''}
 UID:${d.label.replace(/\s/g, '-')}-${Date.now()}@clauseguard
 END:VEVENT`;
       })

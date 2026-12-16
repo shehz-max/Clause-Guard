@@ -19,7 +19,7 @@ export interface ParsedDOCX {
 
 export async function parseDOCX(buffer: Buffer): Promise<ParsedDOCX> {
   try {
-    const result = await mammoth.extractRawText({ buffer })
+    const [result, htmlResult] = await Promise.all([mammoth.extractRawText({ buffer }), mammoth.convertToHtml({ buffer })])
     
     // Split into paragraphs for better processing
     const paragraphs = result.value
@@ -27,8 +27,12 @@ export async function parseDOCX(buffer: Buffer): Promise<ParsedDOCX> {
       .map(p => p.trim())
       .filter(p => p.length > 0)
     
+    const tableRows = [...htmlResult.value.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(row =>
+      [...row[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(cell => cell[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).join(' | ')
+    ).filter(Boolean);
+    const withTables = tableRows.length ? `${result.value}\n\n[TABLE ROWS]\n${tableRows.join('\n')}` : result.value;
     // Clean up the text
-    const text = result.value
+    const text = withTables
       .replace(/\n{3,}/g, '\n\n') // Remove excessive newlines
       .trim()
     

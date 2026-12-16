@@ -1,5 +1,7 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
+import { ANALYSIS_LIMITS } from './coverage';
+import { validateCitedKeyDates } from '../key-dates';
 
 export interface KeyDate {
   label: string;
@@ -7,11 +9,15 @@ export interface KeyDate {
   type: 'absolute' | 'relative';
   category: 'expiry' | 'renewal' | 'payment' | 'notice' | 'milestone' | 'other';
   urgency: 'high' | 'medium' | 'low';
+  source_quote: string;
+  chunk_id: string;
+  clause_title: string | null;
+  page_number: number | null;
 }
 
 export async function extractKeyDates(chunks: any[]): Promise<KeyDate[]> {
    // Join all chunk text content for date extraction
-   const textContext = chunks.map((c: any) => c.content).join('\n').slice(0, 18000);
+   const textContext = chunks.map((c: any) => `[chunk_id=${c.id} clause=${c.clause_title || 'untitled'} page=${c.page_number ?? 'unknown'}]\n${c.content}`).join('\n\n').slice(0, ANALYSIS_LIMITS.deadlineChars);
 
   const prompt = `You are a contract date extraction specialist. 
 Your task is to identify ALL critical dates, deadlines, and time-sensitive obligations mentioned in this contract.
@@ -31,6 +37,8 @@ For each date, provide a JSON object with EXACTLY these fields:
 - "type": MUST be exactly "absolute" or "relative"
 - "category": MUST be one of: "expiry", "renewal", "payment", "notice", "milestone", "other"
 - "urgency": MUST be "high" if within 90 days or critical, "medium" if 90-180 days, "low" if further
+- "chunk_id": exact chunk_id containing the date
+- "source_quote": exact short quote copied from that chunk proving the date/obligation. Never invent or paraphrase the quote.
 
 Respond ONLY with a valid JSON array. No markdown. No explanation. If no dates are found, output [].
 
@@ -45,7 +53,7 @@ ${textContext}
     });
     const clean = text.replace(/```json/g, '').replace(/```/g, '').trim();
     const dates = JSON.parse(clean) as KeyDate[];
-    return Array.isArray(dates) ? dates : [];
+    return Array.isArray(dates) ? validateCitedKeyDates(dates, chunks) : [];
   } catch (err) {
     console.error('Error extracting key dates:', err);
     throw new Error('Key-date extraction failed');

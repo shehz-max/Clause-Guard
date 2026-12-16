@@ -22,53 +22,121 @@ function estimateTokens(text: string): number {
 // Detect if text is a legal clause heading
 function isClauseHeading(text: string): boolean {
   const trimmed = text.trim()
-  
-  // Numbered sections (e.g., "1.", "1.1", "Section 1:")
-  if (/^(Section\s+)?\d+(\.\d+)*[.:\s]/.test(trimmed)) return true
-  
+
+  // Named legal divisions and numbered clauses; bare years are not headings.
+  if (/^(Article|Clause|Section|Schedule|Annex|Appendix)\s+([0-9]+(\.[0-9]+)*|[IVX]+)\b/i.test(trimmed)) return true
+  if (/^\d+(\.\d+)+[.:\s]/.test(trimmed)) return true
+  if (/^\d+[.)]\s+[A-Z]/.test(trimmed)) return true
+
   // ALL CAPS headings (common in legal docs)
   if (/^[A-Z][A-Z\s]{3,}[A-Z]$/.test(trimmed)) return true
-  
+
   // Headings ending with colon
   if (/^[A-Z][A-Za-z\s]{2,30}:$/.test(trimmed)) return true
-  
+
   return false
 }
 
-// Extract clause title from text
-function extractClauseTitle(text: string): string | null {
-  const lines = text.split('\n')
-  for (const line of lines.slice(0, 3)) {
-    if (isClauseHeading(line)) {
-      return line.trim()
-    }
-  }
-  return null
+// A span of the original text. Chunks are built from spans so that
+// charStart/charEnd always point at real offsets in the source text.
+interface Span {
+  start: number
+  end: number
+  clauseTitle: string | null
 }
 
-// Split text into paragraphs
-function splitIntoParagraphs(text: string): string[] {
-  return text.split(/\n\s*\n/).filter(p => p.trim().length > 0)
-}
-
-// Find clause boundaries in text
-function findClauseBoundaries(text: string): number[] {
+// Split text into clause sections at heading boundaries.
+function splitIntoSections(text: string): Span[] {
   const boundaries: number[] = [0]
   const lines = text.split('\n')
   let charIndex = 0
-  
-  for (let i = 0; i < lines.length; i++) {
-    if (isClauseHeading(lines[i])) {
+
+  for (const line of lines) {
+    if (charIndex > 0 && isClauseHeading(line)) {
       boundaries.push(charIndex)
     }
-    charIndex += lines[i].length + 1 // +1 for newline
+    charIndex += line.length + 1 // +1 for newline
   }
-  
   boundaries.push(text.length)
-  return boundaries
+
+  const sections: Span[] = []
+  for (let i = 0; i < boundaries.length - 1; i++) {
+    const start = boundaries[i]
+    const end = boundaries[i + 1]
+    if (text.slice(start, end).trim().length === 0) continue
+    // The heading, if any, is the first line of the section. The
+    // preamble before the first heading has no title (honest null).
+    const firstLine = text.slice(start, end).split('\n').find(l => l.trim().length > 0) ?? ''
+    sections.push({
+      start,
+      end,
+      clauseTitle: isClauseHeading(firstLine) ? firstLine.trim() : null,
+    })
+  }
+  return sections
 }
 
-// Main chunking function with clause-aware splitting
+// Find a cut point at or before `limit` (absolute offset), preferring a
+// paragraph break, then a sentence end, then whitespace. Never cuts
+// before `floor`, so progress is always made.
+function findCutPoint(text: string, floor: number, limit: number): number {
+  const window = text.slice(floor, limit)
+
+  const paragraph = window.lastIndexOf('\n\n')
+  if (paragraph > 0) return floor + paragraph
+
+  const sentence = Math.max(
+    window.lastIndexOf('. '),
+    window.lastIndexOf('.\n'),
+    window.lastIndexOf('; '),
+  )
+  if (sentence > 0) return floor + sentence + 1
+
+  const space = Math.max(window.lastIndexOf(' '), window.lastIndexOf('\n'))
+  if (space > 0) return floor + space
+
+  return limit // one unbroken token longer than the target: hard cut
+}
+
+// Split one oversized section into target-sized pieces. Every piece
+// keeps the section's clause title, and consecutive pieces overlap so a
+// condition straddling a cut is retrievable from either side.
+function splitOversizedSection(
+  text: string,
+  section: Span,
+  targetChars: number,
+  overlapChars: number,
+): Span[] {
+  const pieces: Span[] = []
+  let start = section.start
+
+  while (section.end - start > targetChars) {
+    // Cut no earlier than halfway, so overlap can never stall progress.
+    const floor = start + Math.floor(targetChars / 2)
+    const cut = findCutPoint(text, floor, start + targetChars)
+    pieces.push({ start, end: cut, clauseTitle: section.clauseTitle })
+
+    // Next piece re-reads the overlap tail, snapped forward to a word
+    // boundary so it does not start mid-word.
+    let next = Math.max(cut - overlapChars, start + 1)
+    while (next < cut && !/\s/.test(text[next - 1])) next++
+    start = next
+  }
+
+  if (text.slice(start, section.end).trim().length > 0) {
+    pieces.push({ start, end: section.end, clauseTitle: section.clauseTitle })
+  }
+  return pieces
+}
+
+// Main chunking function with clause-aware splitting.
+//
+// Guarantees (P0 audit fixes):
+// - The final partial chunk is always kept, however small: a short
+//   governing-law / signature tail is never silently dropped.
+// - A single section larger than the target is split at paragraph /
+//   sentence bounds instead of becoming one diluted mega-chunk.
+// - Chunk content is a slice of the original text, so offsets are real.
 export function chunkDocument(
   text: string,
   options: ChunkerOptions = {}
@@ -80,98 +148,65 @@ export function chunkDocument(
   } = options
 
   const targetChars = targetTokens * 4
-  const overlapChars = overlapTokens * 4
+  const overlapChars = Math.min(overlapTokens * 4, Math.floor(targetChars / 2))
   const minChunkChars = minChunkTokens * 4
 
-  const chunks: Chunk[] = []
-  const boundaries = findClauseBoundaries(text)
-  
-  let currentChunk = ''
-  let currentStart = 0
-  let chunkIndex = 0
+  if (text.trim().length === 0) return []
 
-  for (let i = 0; i < boundaries.length - 1; i++) {
-    const start = boundaries[i]
-    const end = boundaries[i + 1]
-    const section = text.slice(start, end).trim()
-    
-    if (section.length === 0) continue
-
-    // If adding this section would exceed target, save current chunk
-    if (currentChunk.length + section.length > targetChars && currentChunk.length >= minChunkChars) {
-      const clauseTitle = extractClauseTitle(currentChunk)
-      
-      chunks.push({
-        content: currentChunk.trim(),
-        chunkIndex: chunkIndex++,
-        clauseTitle,
-        pageNumber: null, // Will be set later if page info available
-        charStart: currentStart,
-        charEnd: currentStart + currentChunk.length,
-        tokenCount: estimateTokens(currentChunk),
-      })
-
-      // Start new chunk with overlap
-      const overlapStart = Math.max(0, currentChunk.length - overlapChars)
-      currentChunk = currentChunk.slice(overlapStart) + '\n\n' + section
-      currentStart = start - overlapChars
+  // Sections, with oversized ones pre-split into target-sized pieces.
+  const spans: Span[] = []
+  for (const section of splitIntoSections(text)) {
+    if (section.end - section.start > targetChars) {
+      spans.push(...splitOversizedSection(text, section, targetChars, overlapChars))
     } else {
-      // Add to current chunk
-      if (currentChunk.length > 0) {
-        currentChunk += '\n\n'
-      }
-      currentChunk += section
+      spans.push(section)
     }
   }
 
-  // Don't forget the last chunk
-  if (currentChunk.length >= minChunkChars) {
-    const clauseTitle = extractClauseTitle(currentChunk)
-    
-    chunks.push({
-      content: currentChunk.trim(),
-      chunkIndex: chunkIndex++,
-      clauseTitle,
-      pageNumber: null,
-      charStart: currentStart,
-      charEnd: currentStart + currentChunk.length,
-      tokenCount: estimateTokens(currentChunk),
-    })
-  }
-
-  // Merge very small chunks with neighbors
-  return mergeSmallChunks(chunks, minChunkChars)
-}
-
-// Merge chunks that are too small
-function mergeSmallChunks(chunks: Chunk[], minChunkChars: number): Chunk[] {
-  if (chunks.length <= 1) return chunks
-
-  const merged: Chunk[] = []
-  let i = 0
-
-  while (i < chunks.length) {
-    let current = { ...chunks[i] }
-    
-    // Merge with next chunk if too small
-    while (current.content.length < minChunkChars && i + 1 < chunks.length) {
-      const next = chunks[i + 1]
-      current.content += '\n\n' + next.content
-      current.charEnd = next.charEnd
-      current.tokenCount = estimateTokens(current.content)
-      current.clauseTitle = current.clauseTitle || next.clauseTitle
-      i++
+  // Greedily pack consecutive spans up to the target size. Packing only
+  // joins whole sections/pieces, so a clause never loses its heading.
+  const packed: Span[] = []
+  let current: Span | null = null
+  for (const span of spans) {
+    if (!current) {
+      current = { ...span }
+    } else if (span.end - current.start <= targetChars) {
+      current.end = span.end
+      current.clauseTitle = current.clauseTitle || span.clauseTitle
+    } else {
+      packed.push(current)
+      current = { ...span }
     }
-    
-    merged.push(current)
-    i++
+  }
+  if (current) packed.push(current)
+
+  // A tiny tail (e.g. signatures) merges into the previous chunk when
+  // that stays near target; otherwise it stands as its own chunk.
+  // Either way it is kept — never dropped.
+  if (packed.length > 1) {
+    const last = packed[packed.length - 1]
+    const prev = packed[packed.length - 2]
+    const lastLength = text.slice(last.start, last.end).trim().length
+    if (lastLength < minChunkChars && last.end - prev.start <= targetChars + minChunkChars) {
+      prev.end = last.end
+      packed.pop()
+    }
   }
 
-  // Re-index chunks
-  return merged.map((chunk, idx) => ({
-    ...chunk,
-    chunkIndex: idx,
-  }))
+  return packed.map((span, idx) => {
+    const raw = text.slice(span.start, span.end)
+    const leadingWs = raw.length - raw.trimStart().length
+    const content = raw.trim()
+    return {
+      content,
+      chunkIndex: idx,
+      clauseTitle: span.clauseTitle,
+      pageNumber: null, // Will be set later if page info available
+      charStart: span.start + leadingWs,
+      charEnd: span.start + leadingWs + content.length,
+      tokenCount: estimateTokens(content),
+    }
+  })
 }
 
 // Chunk text with page information (for PDFs)
@@ -181,20 +216,19 @@ export function chunkDocumentWithPages(
 ): Chunk[] {
   const fullText = pages.map(p => p.text).join('\n\n')
   const chunks = chunkDocument(fullText, options)
-  
-  // Assign page numbers based on character positions
-  let currentPage = 1
-  let charCount = 0
-  
+
+  // Page of the chunk's first character (a chunk spanning a page break
+  // is attributed to the page it starts on).
+  const pageStarts: { start: number; end: number; pageNumber: number }[] = []
+  let offset = 0
+  for (const page of pages) {
+    pageStarts.push({ start: offset, end: offset + page.text.length, pageNumber: page.pageNumber })
+    offset += page.text.length + 2 // +2 for \n\n
+  }
+
   return chunks.map(chunk => {
-    // Find which page this chunk starts on
-    let pageCharCount = 0
-    for (const page of pages) {
-      if (chunk.charStart >= pageCharCount && chunk.charStart < pageCharCount + page.text.length) {
-        return { ...chunk, pageNumber: page.pageNumber }
-      }
-      pageCharCount += page.text.length + 2 // +2 for \n\n
-    }
-    return chunk
+    const page = pageStarts.find(p => chunk.charStart >= p.start && chunk.charStart < p.end)
+      ?? pageStarts[pageStarts.length - 1]
+    return page ? { ...chunk, pageNumber: page.pageNumber } : chunk
   })
 }

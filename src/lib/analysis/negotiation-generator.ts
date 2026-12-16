@@ -1,5 +1,6 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
+import { ANALYSIS_LIMITS } from './coverage';
 
 export interface NegotiationSuggestion {
   risk_id: number;
@@ -45,7 +46,7 @@ export async function generateNegotiationLanguage(
   ).join('\n');
 
   // Get relevant contract text (around risky areas if possible)
-  const relevantText = chunks.slice(0, 10).map((c: any) => c.content).join('\n');
+  const relevantText = chunks.slice(0, ANALYSIS_LIMITS.negotiationChunks).map((c: any) => c.content).join('\n');
 
   const prompt = `You are an expert contract negotiator helping one party renegotiate unfavorable terms.
 

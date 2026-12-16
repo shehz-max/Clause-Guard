@@ -1,9 +1,25 @@
 import type { Metadata } from "next";
 
+const description =
+  "How ClauseGuard handles documents, demo requests and analytics data, and what is agreed in writing before any real document is uploaded.";
+
 export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description: "How ClauseGuard handles documents, demo requests and analytics data, and what is agreed in writing before any real document is uploaded.",
+  title: { absolute: "Privacy Policy | ClauseGuard" },
+  description,
   alternates: { canonical: "/privacy" },
+  openGraph: {
+    type: "website",
+    siteName: "ClauseGuard",
+    locale: "en_US",
+    url: "https://clause-guard-rho.vercel.app/privacy",
+    title: "Privacy Policy | ClauseGuard",
+    description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Privacy Policy | ClauseGuard",
+    description,
+  },
 };
 
 export default function Page() {
@@ -15,7 +31,7 @@ export default function Page() {
         <h2>Demo requests</h2>
         <p>Requesting a demo opens an email to Shehzad Akhtar. Whatever you include in that email, such as your name, organisation and the document types you work with, is used only to reply and arrange the demo conversation.</p>
         <h2>Sample data</h2>
-        <p>The contract shown on the homepage is labelled sample data. It is not a real client document, and using the sample does not upload anything.</p>
+        <p>The contract shown on the homepage is a scripted sample using sample data, not live AI. It is not a real client document, and using the sample does not upload anything.</p>
         <h2>Real documents</h2>
         <p>ClauseGuard is set up per client. Before any real document is uploaded, document handling, retention, access and deletion are agreed in writing during the setup conversation. Do not upload real contracts before that agreement.</p>
         <h2>Analytics</h2>

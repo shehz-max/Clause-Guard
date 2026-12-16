@@ -32,14 +32,12 @@ export function ExportButton({ document, analysis }: ExportButtonProps) {
         summary: analysis.summary || 'No summary available',
         overallRiskScore: analysis.overall_risk_score || 0,
         riskLevel: analysis.risk_level || 'Unknown',
-        overallConfidence: analysis.metadata?.overall_confidence ?? 0,
-        benchmarkScore: analysis.metadata?.benchmark_score || 0,
+        coverageNote: analysis.metadata?.coverage_note,
         risks: (analysis.risks || []).map((risk: any) => ({
           title: risk.title,
           severity: risk.severity,
           description: risk.description,
           recommendation: risk.recommendation,
-          confidence: risk.confidence ?? 0,
           negotiation: risk.negotiation ? {
             suggested_replacement: risk.negotiation.suggested_replacement,
             explanation: risk.negotiation.explanation,
