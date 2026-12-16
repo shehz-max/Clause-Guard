@@ -75,24 +75,33 @@ export const MAP_GROUP_MAX_UNITS = 8;
  * the first subgroup's result was discarded with it — the same
  * groups failed on every retry.
  *
- * At 2,600 chars a subgroup prompt is ~5,200 chars (~1,300 tokens)
- * plus the 1,200 output cap = ~2,500 reserved tokens, so a PAIR of
- * subgroups fits one 5,500 TPM bucket window. Remaining subgroups
- * resume from persisted parts (collectSubgroupParts below) instead
- * of restarting the group.
+ * Bundle fix (16 Dec 2026): that math treated the 1,200 cap as
+ * usable JSON, but gpt-oss-20b is a reasoning model — at default
+ * effort it burned ~2,046 reasoning tokens and truncated with
+ * empty content on EVERY subgroup. With reasoning_effort 'low'
+ * (groq.ts) a production subgroup measured 5 reasoning + ~1,230
+ * content tokens, finishReason stop, 3/3 runs. The cap is now
+ * 2,400 (measured completion ~51% of cap, headroom for denser
+ * subgroups) while the bucket reserves EXPECTED output (1,500),
+ * not the cap: at 2,400 subgroup chars a call reserves
+ * (2,400+2,600)/4 + 1,500 = 2,750 tokens, so a PAIR still fits
+ * one 5,500 TPM bucket window. Remaining subgroups resume from
+ * persisted parts (collectSubgroupParts below).
  */
-export const GROQ_GROUP_MAX_CHARS = 2600;
+export const GROQ_GROUP_MAX_CHARS = 2400;
 /** Prompt template + evidence-block overhead around subgroup text. */
 export const GROQ_PROMPT_OVERHEAD_CHARS = 2600;
-/** Output cap reserved against the TPM bucket per Groq call. */
-export const GROQ_MAX_OUTPUT_TOKENS = 1200;
+/** Hard output cap per Groq call: reasoning + JSON must fit. */
+export const GROQ_MAX_OUTPUT_TOKENS = 2400;
+/** Expected completion tokens reserved against the TPM bucket. */
+export const GROQ_EXPECTED_OUTPUT_TOKENS = 1500;
 /** In-process Groq bucket size (groq.ts: 6,000 TPM stated - 500). */
 export const GROQ_TPM_BUCKET_TOKENS = 5500;
 
-/** Reserved tokens for one Groq subgroup call (chars/4 + output cap,
- *  the same estimate groq.ts estimateTokens reserves). */
+/** Reserved tokens for one Groq subgroup call (chars/4 + expected
+ *  output, the same estimate groq.ts estimateTokens reserves). */
 export function groqSubgroupReservedTokens(subgroupChars: number = GROQ_GROUP_MAX_CHARS): number {
-  return Math.ceil((subgroupChars + GROQ_PROMPT_OVERHEAD_CHARS) / 4) + GROQ_MAX_OUTPUT_TOKENS;
+  return Math.ceil((subgroupChars + GROQ_PROMPT_OVERHEAD_CHARS) / 4) + GROQ_EXPECTED_OUTPUT_TOKENS;
 }
 
 /**

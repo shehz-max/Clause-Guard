@@ -60,11 +60,13 @@ export { retryDelayMs } from './retry';
 const SLICE_BUDGET_MS = 45000;
 const MIN_GROUP_WINDOW_MS = 8000;
 const GROUP_CALL_TIMEOUT_MS = 45000;
-// Speed architecture: groups run in parallel waves, no artificial
-// pacing gap. The old sequential loop + 7-8s gap made a 14-page
-// contract take 8-10 minutes; 3 groups in one parallel wave is
-// one LLM latency (~5-15s). Provider 429s requeue only that group.
-const GROUP_CONCURRENCY = 2;
+// Sequential pacing (bundle fix, 16 Dec 2026): one group at a
+// time. Parallel waves burst the free-tier minute quotas (Gemini
+// RPM, Groq TPM) and manufactured the 429s that terminalised
+// groups; Gemini Flash-Lite answers a group in ~6s, so 4 groups
+// sequential still fit one 45s slice, and resumable slices cover
+// longer contracts without quota stampedes.
+const GROUP_CONCURRENCY = 1;
 const MAX_RATE_LIMIT_SLICES = 6;
 const MAX_GROUP_ATTEMPTS = 3;
 const MAX_REDUCE_ATTEMPTS = 3;
@@ -507,18 +509,17 @@ export async function runAnalysisPipeline(
         break;
       }
 
-      // Route around a daily-dead provider to the healthy one.
-      // Groq-only waves run one group at a time: parallel Groq
-      // groups compete for the same TPM bucket and manufacture
-      // synthetic 429s (subgroup pairs are sized for one group).
-      const dailyDead = activeDailyDeadProviders(state.daily_dead_providers);
-      const waveSize = dailyDead.includes('gemini') && !dailyDead.includes('groq') ? 1 : GROUP_CONCURRENCY;
+      // Gemini Flash-Lite primary for every group (bundle fix);
+      // routeProvider sends groups to Groq only when Gemini is
+      // marked daily-dead. Sequential waves (GROUP_CONCURRENCY 1)
+      // respect both minute quotas.
+      const waveSize = GROUP_CONCURRENCY;
       const wave = pending.slice(0, waveSize);
       state.last_call_at = Date.now();
       let newSubgroupParts = 0;
       const outcomes = await Promise.allSettled(
         wave.map((group) => {
-          const preferred = group.index % 2 === 0 ? 'gemini' : 'groq';
+          const preferred = 'gemini' as const;
           const provider = routeProvider(preferred, state.daily_dead_providers);
           const partial = state.partial_group_parts?.[String(group.index)];
           return withTimeout(
@@ -584,11 +585,13 @@ export async function runAnalysisPipeline(
             },
           };
         }
-        // A 429 is a provider minute-window, not a failed attempt:
-        // it requeues with backoff and never exhausts the group
-        // (three 429s used to permanently fail a group). Slice cap
-        // still bounds total work.
-        const rateLimitedErr = isRateLimit(err);
+        // A 429 or a timeout is a provider window, not a failed
+        // attempt: it requeues with backoff and never exhausts
+        // the group (three 429s used to permanently fail a group;
+        // a slow provider is the same class). Slice cap still
+        // bounds total work. Combined both-provider errors keep
+        // both messages, so either side's 429/timeout classifies.
+        const rateLimitedErr = isRateLimit(err) || isTimeoutError(err);
         const attempts = rateLimitedErr
           ? (state.attempts[String(group.index)] || 0)
           : (state.attempts[String(group.index)] || 0) + 1;
@@ -860,6 +863,13 @@ function isRateLimit(err: any): boolean {
   return isRateLimitError(err);
 }
 
+/** Timeout = provider window, not a failed attempt (bundle fix). */
+export function isTimeoutError(err: any): boolean {
+  const msg = String(err?.message || err || '');
+  return /timed out|timeout|ETIMEDOUT|deadline exceeded/i.test(msg)
+    || err?.name === 'TimeoutError';
+}
+
 const ANALYSIS_LOCK_MS = 70000;
 let warnedMissingClaimColumns = false;
 
@@ -966,7 +976,11 @@ ${wrapUntrusted('CONTRACT', clauseDigest)}
       text = await generateGeminiText(prompt, { json: true, maxOutputTokens: 700, signal });
     } catch (err) {
       if (signal?.aborted) throw err;
-      const result = await generateText({ model: models.fast, prompt, maxTokens: 700, temperature: 0, abortSignal: signal } as any);
+      const result = await generateText({
+        model: models.fast, prompt, maxTokens: 1200, temperature: 0,
+        maxRetries: 0, abortSignal: signal,
+        providerOptions: { groq: { reasoningEffort: 'low' } },
+      } as any);
       if (result.finishReason === 'length') throw new Error('Checklist response truncated (finishReason length)');
       text = result.text;
     }
