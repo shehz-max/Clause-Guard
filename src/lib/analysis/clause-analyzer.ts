@@ -1,7 +1,7 @@
 import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
-import { ANALYSIS_LIMITS } from './coverage';
+import { ANALYSIS_LIMITS, selectEvenly } from './coverage';
 
 export interface ClauseAnalysis {
   clause_title: string;
@@ -52,7 +52,7 @@ function extractKeyTerms(content: string): string[] {
 
 export async function analyzeClauses(chunks: any[]): Promise<ClauseAnalysis[]> {
   // We only analyze chunks that clearly have a clause_title
-  const titledChunks = chunks.filter((c: any) => c.clause_title).slice(0, ANALYSIS_LIMITS.clauseChunks);
+  const titledChunks = selectEvenly(chunks.filter((c: any) => c.clause_title), ANALYSIS_LIMITS.clauseChunks);
 
   if (titledChunks.length === 0) return [];
 
@@ -69,13 +69,14 @@ For each clause, return:
 Respond as JSON array. Do not output markdown code blocks.
 
 CLAUSES:
-${titledChunks.map((c: any) => `TITLE: ${c.clause_title}\nTEXT: ${c.content}\n`).join('---\n')}
+${titledChunks.map((c: any) => `TITLE: ${c.clause_title}\nTEXT: ${String(c.content || '').slice(0, 900)}\n`).join('---\n')}
 `;
 
   try {
     const { text } = await generateText({
       model: models.fast,
       prompt: prompt,
+      maxTokens: 900,
     });
     let analyses = parseLlmJson(text) as ClauseAnalysis[];
     

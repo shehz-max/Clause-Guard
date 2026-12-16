@@ -17,8 +17,17 @@ export interface KeyDate {
 }
 
 export async function extractKeyDates(chunks: any[]): Promise<KeyDate[]> {
-   // Join all chunk text content for date extraction
-   const textContext = chunks.map((c: any) => `[chunk_id=${c.id} clause=${c.clause_title || 'untitled'} page=${c.page_number ?? 'unknown'}]\n${c.content}`).join('\n\n').slice(0, ANALYSIS_LIMITS.deadlineChars);
+   // Prefilter to date/duration-bearing sentences from EVERY chunk:
+   // joining head chunks blew the token budget and missed late-clause
+   // notice periods (termination sits near the end of long contracts).
+   const DATE_HINT = /(\b\d{1,2}\s+(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4}\b|\b\d+\s*(days?|weeks?|months?|years?|hours?)\b|\b(month|year)\s+\d+\b|net\s*\d+|effective date|expiry|renewal|notice period)/i;
+   const blocks: string[] = [];
+   for (const c of chunks) {
+     const sentences = String(c.content || '').split(/(?<=[.;])\s+/).filter((x: string) => DATE_HINT.test(x));
+     if (sentences.length) blocks.push(`[chunk_id=${c.id} clause=${c.clause_title || 'untitled'} page=${c.page_number ?? 'unknown'}]\n${sentences.join(' ')}`);
+   }
+   const textContext = blocks.join('\n\n').slice(0, ANALYSIS_LIMITS.deadlineChars);
+   if (!textContext) return [];
 
   const prompt = `You are a contract date extraction specialist. 
 Your task is to identify ALL critical dates, deadlines, and time-sensitive obligations mentioned in this contract.

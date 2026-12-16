@@ -190,16 +190,24 @@ ${promptContext}
     // Generate before responding so citations can be validated. Streaming
     // an unchecked answer would let phantom citations/legal inference
     // reach the user before any gate could reject it.
-    const { text } = await generateText({
-      model,
-      system: systemPrompt,
-      // Only the latest question is sent: prior assistant text is not
-      // evidence and must not contaminate retrieval-grounded answers.
-      messages: [{ role: 'user', content: userQuery }],
-      temperature: 0,
-    });
-
-    const validation = validateAnswerCitations(stripMarkdown(text), Object.keys(citationMap).length);
+    const askModel = async (extra: string) => {
+      const { text } = await generateText({
+        model,
+        system: systemPrompt + extra,
+        // Only the latest question is sent: prior assistant text is not
+        // evidence and must not contaminate retrieval-grounded answers.
+        messages: [{ role: 'user', content: userQuery }],
+        temperature: 0,
+        maxTokens: 700,
+      });
+      return validateAnswerCitations(stripMarkdown(text), Object.keys(citationMap).length);
+    };
+    let validation = await askModel('');
+    if (!validation.valid) {
+      // One stricter retry before refusing: a missing citation marker
+      // is a formatting slip, not proof the clause is absent.
+      validation = await askModel('\nIMPORTANT: End EVERY sentence with its citation marker, for example [1]. No sentence without a marker.');
+    }
     const answerText = validation.valid
       ? validation.text
       : 'I could not verify a cited answer from this contract, so I will not guess. Please try asking about a specific clause.';

@@ -7,20 +7,53 @@
  * are recorded in analyses.metadata so the UI can label partial
  * coverage instead of implying a full-contract review.
  */
+// Prompt budgets are sized for the provider's per-minute token limit:
+// the previous head-only limits (20k summary + four parallel 11-18k
+// prompts) burst past it on a 14-page contract and every step 429'd,
+// so the whole analysis failed. Steps now run sequentially with these
+// smaller budgets, and chunk selection spans the whole document
+// instead of only its head (termination/liability sit late).
 export const ANALYSIS_LIMITS = {
   /** summarizer: characters of raw text read */
-  summaryChars: 20000,
-  /** risk-detector: leading chunks read */
-  riskChunks: 15,
-  /** clause-analyzer: leading titled chunks read */
-  clauseChunks: 10,
-  /** comparator: leading chunks read */
-  comparisonChunks: 10,
-  /** negotiation-generator: leading chunks read as context */
-  negotiationChunks: 10,
-  /** deadline-extractor: characters of joined chunk text read */
-  deadlineChars: 18000,
+  summaryChars: 9000,
+  /** risk-detector: keyword-selected chunks read */
+  riskChunks: 10,
+  /** clause-analyzer: evenly spaced titled chunks read */
+  clauseChunks: 8,
+  /** comparator: evenly spaced chunks read */
+  comparisonChunks: 6,
+  /** negotiation-generator: chunks read as context */
+  negotiationChunks: 6,
+  /** deadline-extractor: characters of date-bearing sentences read */
+  deadlineChars: 9000,
 } as const;
+
+/** Pick up to n items spread across the whole list, order preserved. */
+export function selectEvenly<T>(items: T[], n: number): T[] {
+  if (items.length <= n) return items;
+  const picked: T[] = [];
+  const seen = new Set<number>();
+  for (let i = 0; i < n; i++) {
+    const idx = Math.round((i * (items.length - 1)) / (n - 1));
+    if (!seen.has(idx)) { seen.add(idx); picked.push(items[idx]); }
+  }
+  return picked;
+}
+
+const RISK_TERMS = ['liabilit', 'indemnif', 'terminat', 'renew', 'confidential', 'intellectual property', 'payment', 'charges', 'warrant', 'insurance', 'audit', 'assign', 'subcontract', 'data protection', 'force majeure', 'notice', 'penalt', 'damages', 'exclusiv', 'non-solicit', 'governing'];
+
+/** Rank chunks by risk-term density so late clauses (termination,
+ *  liability) are reviewed, not just the document head. */
+export function selectRiskChunks<T extends { content?: string; clause_title?: string | null }>(chunks: T[], n: number): T[] {
+  if (chunks.length <= n) return chunks;
+  const scored = chunks.map((chunk, index) => {
+    const hay = `${chunk.clause_title || ''} ${chunk.content || ''}`.toLowerCase();
+    const score = RISK_TERMS.reduce((sum, term) => sum + (hay.split(term).length - 1), 0);
+    return { chunk, index, score };
+  });
+  return scored.sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, n).sort((a, b) => a.index - b.index).map((x) => x.chunk);
+}
 
 export interface AnalysisCoverage {
   total_chunks: number;
@@ -61,10 +94,10 @@ export function computeAnalysisCoverage(input: {
 
   const coverageNote = coverageComplete
     ? `Reviewed all ${totalChunks} section${totalChunks === 1 ? '' : 's'} of this contract.`
-    : `Partial review: risks were scanned in the first ${riskReviewed} of ${totalChunks} sections, ` +
-      `clauses in the first ${clauseReviewed} of ${titledChunks} titled sections, and the summary ` +
+    : `Partial review: risks were scanned in ${riskReviewed} of ${totalChunks} sections selected across the contract, ` +
+      `clauses in ${clauseReviewed} of ${titledChunks} titled sections spread through the document, and the summary ` +
       `read the first ${summaryReviewed.toLocaleString('en-US')} of ${rawTextLength.toLocaleString('en-US')} characters. ` +
-      `Later sections were not reviewed by this analysis. Use Ask to check a specific clause anywhere in the document.`;
+      `Not every section was reviewed by this analysis. Use Ask to check a specific clause anywhere in the document.`;
 
   return {
     total_chunks: totalChunks,

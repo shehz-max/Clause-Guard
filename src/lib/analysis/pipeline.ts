@@ -19,25 +19,27 @@ export interface AnalysisResult {
   risk_level: string;
 }
 
+import { retryDelayMs } from './retry';
+
+export { retryDelayMs } from './retry';
+
 async function retryOperation<T>(
   operation: () => Promise<T>,
   maxRetries: number = 2,
-  delay: number = 1000
 ): Promise<T> {
   let lastError: Error | null = null;
-  
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await operation();
     } catch (error: any) {
       lastError = error;
       if (attempt < maxRetries) {
-        console.log(`Analysis step failed, retrying (${attempt + 1}/${maxRetries})...`);
-        await new Promise(resolve => setTimeout(resolve, delay * (attempt + 1)));
+        const wait = retryDelayMs(error, attempt);
+        console.log(`Analysis step failed, retrying in ${wait}ms (${attempt + 1}/${maxRetries})...`);
+        await new Promise(resolve => setTimeout(resolve, wait));
       }
     }
   }
-  
   throw lastError;
 }
 
@@ -78,55 +80,58 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
 
     console.log(`[Analysis] Found ${chunks.length} chunks for document ${documentId}`);
 
-    // 3. Run analysis tasks
+    // 3. Run analysis tasks SEQUENTIALLY. Parallel steps burst past
+    // the provider per-minute token limit on long contracts (the
+    // 14-page hard test failed every step with 429s). One step
+    // failing must not kill the whole analysis either: record it in
+    // metadata.failed_steps and keep the steps that succeeded.
     let analysisResult: Partial<AnalysisResult> = {};
-    
-    try {
-      // Run summary first
-      const summaryResult = await retryOperation(() => summarizeContract(doc.raw_text));
-      
-      // Run core analyses in parallel
-      const [risks, clause_analyses, best_practice_comparisons, key_dates] = await Promise.all([
-        retryOperation(() => detectRisks(chunks)),
-        retryOperation(() => analyzeClauses(chunks)),
-        retryOperation(() => compareWithBestPractices(chunks)),
-        retryOperation(() => extractKeyDates(chunks)),
-      ]);
-      
-      // Generate negotiation language for risks
-      let risksWithNegotiation = risks;
-      if (risks.length > 0) {
-        console.log(`[Analysis] Generating negotiation language for ${risks.length} risks...`);
-        try {
-          risksWithNegotiation = await generateNegotiationLanguage(risks, chunks);
-          console.log(`[Analysis] Negotiation language generated successfully`);
-        } catch (negErr) {
-          console.error('[Analysis] Failed to generate negotiation language:', negErr);
-          risksWithNegotiation = risks; // Fall back to risks without negotiation
-        }
+    const failedSteps: string[] = [];
+    const step = async <T,>(name: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await retryOperation(run);
+      } catch (err: any) {
+        console.error(`[Analysis] Step ${name} failed:`, err?.message || err);
+        failedSteps.push(name);
+        return fallback;
       }
-      
-      const { score, risk_level } = calculateRiskScore(risks);
-      
-      // Confidence percentages are model self-report / lookup tables,
-      // not measurements: strip them before storage or display.
-      analysisResult = {
-        summary: summaryResult.summary,
-        risks: stripConfidence(risks),
-        risks_with_negotiation: stripConfidence(risksWithNegotiation),
-        clause_analyses: stripConfidence(clause_analyses),
-        best_practice_comparisons: stripConfidence(best_practice_comparisons),
-        key_dates,
-        score,
-        risk_level,
-      };
-      
-    } catch (analysisError: any) {
-      // Honest failure: no invented score, no "analyzed" status.
-      // The outer catch marks the document error with the reason.
-      console.error('[Analysis] One or more analysis tasks failed:', analysisError.message);
+    };
+
+    const titles = chunks.map((c: any) => c.clause_title).filter(Boolean);
+    const summaryResult = await step('summary', () => summarizeContract(doc.raw_text), {
+      summary: `Automated summary could not be generated for this contract. It has ${chunks.length} indexed sections${titles.length ? ` including ${titles.slice(0, 4).join(', ')}` : ''}. Use Ask to check a specific clause.`,
+      confidence: 0, key_points: [], risk_summary: '', recommendation: '',
+    });
+    const risks = await step('risks', () => detectRisks(chunks), [] as any[]);
+    const clause_analyses = await step('clauses', () => analyzeClauses(chunks), [] as any[]);
+    const best_practice_comparisons = await step('comparisons', () => compareWithBestPractices(chunks), [] as any[]);
+    const key_dates = await step('key_dates', () => extractKeyDates(chunks), [] as any[]);
+
+    if (failedSteps.length >= 5) {
       throw new Error('Analysis failed. Please retry analysis for this contract.');
     }
+
+    let risksWithNegotiation = risks;
+    if (risks.length > 0) {
+      try {
+        risksWithNegotiation = await generateNegotiationLanguage(risks, chunks);
+      } catch (negErr) {
+        console.error('[Analysis] Failed to generate negotiation language:', negErr);
+        risksWithNegotiation = risks;
+      }
+    }
+
+    const { score, risk_level } = calculateRiskScore(risks);
+    analysisResult = {
+      summary: summaryResult.summary,
+      risks: stripConfidence(risks),
+      risks_with_negotiation: stripConfidence(risksWithNegotiation),
+      clause_analyses: stripConfidence(clause_analyses),
+      best_practice_comparisons: stripConfidence(best_practice_comparisons),
+      key_dates,
+      score,
+      risk_level,
+    };
 
     // 4. Record exactly how much of the contract each step reviewed.
     // Analysis reads a bounded head of long contracts; metadata and
@@ -158,6 +163,7 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
           coverage_complete: coverage.coverage_complete,
           coverage_note: coverage.coverage_note,
           has_negotiation_language: (analysisResult.risks_with_negotiation?.length || 0) > 0,
+          failed_steps: failedSteps,
         }
       })
       .select()

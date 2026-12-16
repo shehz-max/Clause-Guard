@@ -1,7 +1,7 @@
 import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
-import { ANALYSIS_LIMITS } from './coverage';
+import { ANALYSIS_LIMITS, selectRiskChunks } from './coverage';
 
 export interface NegotiationSuggestion {
   risk_id: number;
@@ -47,7 +47,7 @@ export async function generateNegotiationLanguage(
   ).join('\n');
 
   // Get relevant contract text (around risky areas if possible)
-  const relevantText = chunks.slice(0, ANALYSIS_LIMITS.negotiationChunks).map((c: any) => c.content).join('\n');
+  const relevantText = selectRiskChunks(chunks, ANALYSIS_LIMITS.negotiationChunks).map((c: any) => String(c.content || '').slice(0, 800)).join('\n');
 
   const prompt = `You are an expert contract negotiator helping one party renegotiate unfavorable terms.
 
@@ -78,6 +78,7 @@ ${relevantText}
     const { text } = await generateText({
       model: models.quality, // Use better model for this
       prompt: prompt,
+      maxTokens: 900,
     });
     
     let negotiations = parseLlmJson(text) as NegotiationSuggestion[];

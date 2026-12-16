@@ -19,7 +19,9 @@ test('citation gate rejects phantom markers and uncited factual sentences', () =
   const phantom = validateAnswerCitations('The notice period is 30 days [9].', 1);
   assert.equal(phantom.valid, false);
   assert.deepEqual(phantom.invalidNumbers, [9]);
-  assert.equal(validateAnswerCitations('This clause is unenforceable under local law and should be renegotiated immediately [1]. The governing law is Delaware law.', 1).valid, false);
+  const salvaged = validateAnswerCitations('This clause is unenforceable under local law and should be renegotiated immediately [1]. The governing law is Delaware law.', 1);
+  assert.equal(salvaged.valid, true);
+  assert.ok(!salvaged.text.includes('Delaware')); // uncited claim dropped, never shown
 });
 
 test('markdown stripping removes presentation but keeps citations', () => {
