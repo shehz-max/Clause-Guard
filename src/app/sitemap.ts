@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date("2026-12-15");
+  const lastModified = new Date("2026-12-16");
   return [
     {
       url: "https://clause-guard-rho.vercel.app/",

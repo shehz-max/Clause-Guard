@@ -6,7 +6,7 @@ import { createEmbeddings } from '@/lib/rag/embeddings'
 import { v4 as uuidv4 } from 'uuid'
 import { runAnalysisPipeline } from '@/lib/analysis/pipeline'
 import { waitUntil } from '@vercel/functions'
-import { checkRateLimit, getClientIP } from '@/lib/rate-limit'
+import { checkRateLimit, getClientIP, sanitizeFilename } from '@/lib/rate-limit'
 import { requireUser } from '@/lib/auth/require-user'
 import { EMBEDDING_DIMENSION } from '@/lib/gemini'
 import { assessIngestion, normalizeForDuplicate } from '@/lib/ingestion-quality'
@@ -40,7 +40,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate file type
-    const extension = getFileExtension(file.name)
+    const safeName = sanitizeFilename(file.name) || 'contract';
+    const extension = getFileExtension(safeName)
     if (!['pdf', 'docx'].includes(extension)) {
       return NextResponse.json(
         { error: 'Invalid file type. Only PDF and DOCX files are supported.' },
@@ -79,6 +80,12 @@ export async function POST(request: NextRequest) {
     // Reject scanned/empty/tiny documents up front: zero-chunk
     // "success" is a dead end, not a processed contract.
     const extractedText = (parsedDoc.text || '').trim()
+    if (extractedText.length > 1500000) {
+      return NextResponse.json(
+        { error: 'This document is too large to process. Please split it into smaller contracts.' },
+        { status: 413 }
+      )
+    }
     if (extractedText.length < 400) {
       return NextResponse.json(
         { error: 'Could not read enough text from this file. Scanned or empty documents are not supported yet; please upload a text-based PDF or DOCX.' },
@@ -87,7 +94,7 @@ export async function POST(request: NextRequest) {
     }
 
     const ingestion = assessIngestion(parsedDoc.text, 'pages' in parsedDoc.raw ? (parsedDoc.raw as any).pages : []);
-    const { data: existingDocs } = await (supabase.from('documents') as any).select('id, filename, raw_text, created_at').eq('user_id', user.id).eq('filename', file.name);
+    const { data: existingDocs } = await (supabase.from('documents') as any).select('id, filename, raw_text, created_at').eq('user_id', user.id).eq('filename', safeName);
     const duplicate = (existingDocs || []).find((d: any) => normalizeForDuplicate(d.raw_text || '') === normalizeForDuplicate(parsedDoc.text));
     if (duplicate) return NextResponse.json({ error: 'This exact contract is already in your workspace.', documentId: duplicate.id, duplicate: true, ingestion }, { status: 409 });
     const possibleVersion = (existingDocs || []).length > 0;
@@ -96,7 +103,7 @@ export async function POST(request: NextRequest) {
     const documentId = uuidv4()
     const { error: docError } = await (supabase.from('documents') as any).insert({
       id: documentId,
-      filename: file.name,
+      filename: safeName,
       file_type: extension === 'pdf' ? 'pdf' : 'docx',
       file_size_bytes: file.size,
       raw_text: parsedDoc.text,

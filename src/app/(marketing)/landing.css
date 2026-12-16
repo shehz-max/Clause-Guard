@@ -303,7 +303,7 @@
   .cg .screen{padding:clamp(14px,2.6svh,24px) 0}
   .cg .wrap{padding:0 18px}
   .cg h2{font-size:30px}
-  .cg .section-head{display:block;margin-bottom:20px}
+  .cg .section-head{display:block;margin-bottom:17px}
   .cg .section-head p{margin-top:10px;font-size:14.5px;text-align:left}
 
   .cg .hero-grid{grid-template-columns:minmax(0,1fr);align-content:center;
