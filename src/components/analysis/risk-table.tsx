@@ -261,7 +261,22 @@ export function RiskTable({ risks, coverageNote }: { risks: any[]; coverageNote?
                 </div>
                 
                 <p className="text-sm text-[#3d4450] mb-4 leading-relaxed">{risk.description}</p>
-                
+
+                {(risk.source_quote || risk.occurrence_count > 1) && (
+                  <blockquote className="mb-4 text-xs leading-relaxed text-[#3d4450] bg-white/70 border-l-2 border-[#c8102e] pl-3 py-2">
+                    {risk.source_quote && <>“{risk.source_quote}”</>}
+                    <span className="block text-[#8a919d] mt-1">
+                      {risk.clause_title || 'Source clause'}{risk.page_number ? ` · page ${risk.page_number}` : ''}
+                      {risk.occurrence_count > 1 ? ` · ${risk.occurrence_count} occurrences consolidated` : ''}
+                    </span>
+                    {risk.occurrence_count > 1 && Array.isArray(risk.occurrences) && (
+                      <span className="block text-[#8a919d] mt-1">
+                        Also found in {[...new Set(risk.occurrences.map((item: any) => item.clause_title).filter(Boolean))].slice(0, 4).join(', ')}
+                      </span>
+                    )}
+                  </blockquote>
+                )}
+
                 {/* Reasoning (if available) */}
                 {risk.reasoning && (
                   <div className="mb-4 p-3 bg-[#f4f2ec] rounded-lg border border-[#e2ded2]">

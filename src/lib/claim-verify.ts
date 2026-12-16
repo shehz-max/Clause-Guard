@@ -72,6 +72,9 @@ export function stemWord(raw: string): string {
   else if (w.length > 3 && w.endsWith('ed')) w = w.slice(0, -2);
   if (w.length > 3 && w.endsWith('ies')) w = `${w.slice(0, -3)}y`;
   else if (w.length > 3 && w.endsWith('es')) w = w.slice(0, -2);
+  // Plural normalisation can land on an irregular form:
+  // indemnities -> indemnity -> indemn; liabilities -> liability.
+  if (IRREGULAR_STEMS[w]) return IRREGULAR_STEMS[w];
   else if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
   if (w.length > 4 && w.endsWith('e')) w = w.slice(0, -1);
   // Double-consonant collapse from -ing/-ed stripping (stopped->stop).
