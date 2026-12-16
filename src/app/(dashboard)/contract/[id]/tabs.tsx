@@ -30,7 +30,12 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
   );
   const hasChunks = chunks.length > 0;
   const isFailed = ["error", "failed"].includes(document.status);
-  const isProcessing = !analysis && !isFailed;
+  // Analysis runs in background slices and persists partial progress
+  // in the analyses row; only the document status says "done". A
+  // partial row must never render as a finished review.
+  const isProcessing = document.status === "processing";
+  const showAnalysis = !!analysis && !isProcessing && !isFailed;
+  const [progressInfo, setProgressInfo] = useState<any>(analysis?.metadata?.progress || null);
 
   const [activeTab, setActiveTab] = useState("summary");
   const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
@@ -62,6 +67,7 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
         const res = await fetch(`/api/contract/status?id=${document.id}`, { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
         const status = data?.data?.status;
+        if (!stopped && data?.data?.progressInfo) setProgressInfo(data.data.progressInfo);
         if (!stopped && (status === "analyzed" || status === "error" || status === "failed")) {
           router.refresh();
         }
@@ -124,8 +130,18 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
             <Loader2 className="w-6 h-6 text-[#c8102e] animate-spin" />
           </div>
           <div>
-            <h3 className="text-xl font-bold text-[#171b22] mb-1">Analysing your contract…</h3>
-            <p className="text-[#5c6470]">This page updates itself when the review is ready. Ask and Document already work.</p>
+            <h3 className="text-xl font-bold text-[#171b22] mb-1">Analysing your contract, section by section…</h3>
+            <p className="text-[#5c6470]">
+              {progressInfo?.groups_total
+                ? `Reviewed ${progressInfo.chunks_reviewed} of ${progressInfo.chunks_total} sections (${progressInfo.percent}%). `
+                : ""}
+              Every section is read before the review is shown. This page updates itself; Ask and Document already work.
+            </p>
+            {progressInfo?.groups_total ? (
+              <div className="w-64 max-w-full h-2 rounded-full bg-[#f4f2ec] border border-[#e2ded2] overflow-hidden mx-auto mt-4" role="progressbar" aria-valuenow={progressInfo.percent} aria-valuemin={0} aria-valuemax={100}>
+                <div className="h-full bg-[#c8102e] transition-all duration-500" style={{ width: `${progressInfo.percent}%` }} />
+              </div>
+            ) : null}
           </div>
         </div>
       )}
@@ -134,6 +150,15 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
 
   return (
     <div className="cg-card overflow-hidden">
+      {showAnalysis && analysis?.metadata?.coverage_complete === false ? (
+        <div className="mx-4 sm:mx-6 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f7ecd4] px-4 py-3 text-sm text-[#9a6206]">
+          <span>{analysis.metadata.coverage_note || "Some sections could not be analyzed."}</span>
+          <button onClick={retryAnalysis} disabled={retrying} className="cg-btn cg-btn-red sm disabled:opacity-60">
+            <RefreshCw className={`w-4 h-4 ${retrying ? "animate-spin" : ""}`} />
+            {retrying ? "Re-analyzing…" : "Retry analysis"}
+          </button>
+        </div>
+      ) : null}
       <div className="px-4 sm:px-6 pt-5">
         <div role="tablist" aria-label="Contract sections" className="inline-flex max-w-full overflow-x-auto gap-1 p-1 rounded-full bg-[#f4f2ec] border border-[#e2ded2] scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabs.map(tab => (
@@ -158,17 +183,17 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
         <AnimatePresence mode="wait">
           {activeTab === "summary" && (
             <motion.div key="summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              {analysis ? <SummaryPanel analysis={analysis} /> : processingPanel}
+              {showAnalysis ? <SummaryPanel analysis={analysis} /> : processingPanel}
             </motion.div>
           )}
           {activeTab === "risks" && (
             <motion.div key="risks" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              {analysis ? <RiskTable risks={analysis?.risks || []} coverageNote={analysis?.metadata?.coverage_note} /> : processingPanel}
+              {showAnalysis ? <RiskTable risks={analysis?.risks || []} coverageNote={analysis?.metadata?.coverage_note} /> : processingPanel}
             </motion.div>
           )}
           {activeTab === "clauses" && (
             <motion.div key="clauses" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              {analysis ? (
+              {showAnalysis ? (
                 <ClauseAccordion
                   clauses={analysis?.clause_analyses || []}
                   comparisons={analysis?.best_practice_comparisons || []}

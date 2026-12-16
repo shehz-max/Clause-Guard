@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
+import { waitUntil } from '@vercel/functions';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireUser, UUID_REGEX } from '@/lib/auth/require-user';
 import { AppError } from '@/lib/errors';
+import { runAnalysisPipeline } from '@/lib/analysis/pipeline';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
@@ -18,7 +20,6 @@ export async function GET(request: Request) {
     }
     const supabase = createAdminClient();
 
-    // Get document with analysis
     const { data: document, error: docError } = await (supabase
       .from('documents') as any)
       .select(`
@@ -32,7 +33,8 @@ export async function GET(request: Request) {
           id,
           overall_risk_score,
           risk_level,
-          created_at
+          created_at,
+          metadata
         )
       `)
       .eq('id', id)
@@ -50,11 +52,35 @@ export async function GET(request: Request) {
       throw new AppError('Contract not found', 'NOT_FOUND', 404);
     }
 
-    // Determine progress based on status
+    const analysisRow = Array.isArray(document.analyses) && document.analyses.length > 0
+      ? document.analyses[0]
+      : null;
+    const state = analysisRow?.metadata?.state;
+    const progressInfo = analysisRow?.metadata?.progress || null;
+
+    // Self-healing: a processing document whose background slice
+    // chain went quiet (function killed, chain fetch lost, tab
+    // closed mid-backoff) gets re-kicked by the poll itself. The
+    // pipeline lock makes concurrent kicks harmless.
+    if (document.status === 'processing') {
+      const lastUpdate = state?.updated_at
+        ? new Date(state.updated_at).getTime()
+        : new Date(document.created_at).getTime();
+      const lockActive = typeof state?.lock_until === 'number' && state.lock_until > Date.now();
+      const backoffActive = typeof state?.next_attempt_at === 'number' && state.next_attempt_at > Date.now() + 5000;
+      if (!lockActive && !backoffActive && Date.now() - lastUpdate > 20000) {
+        const origin = new URL(request.url).origin;
+        waitUntil(
+          runAnalysisPipeline(id, { origin }).catch((err) => {
+            console.error(`[Analysis] Status re-kick failed for ${id}:`, err);
+          }),
+        );
+      }
+    }
+
     const progressMap: Record<string, number> = {
-      'processing': 50,
       'analyzed': 100,
-      'error': -1, // Indicates failure
+      'error': -1,
       'failed': -1
     };
 
@@ -62,15 +88,18 @@ export async function GET(request: Request) {
       id: document.id,
       filename: document.filename,
       status: document.status,
-      progress: progressMap[document.status] ?? 0,
+      progress: document.status === 'processing'
+        ? (progressInfo?.percent ?? 5)
+        : (progressMap[document.status] ?? 0),
+      progressInfo,
       pageCount: document.page_count,
       createdAt: document.created_at,
       error: ['error','failed'].includes(document.status) ? document.error_message : null,
-      analysis: Array.isArray(document.analyses) && document.analyses.length > 0 ? {
-        id: document.analyses[0].id,
-        riskScore: document.analyses[0].overall_risk_score,
-        riskLevel: document.analyses[0].risk_level,
-        createdAt: document.analyses[0].created_at
+      analysis: analysisRow && document.status === 'analyzed' ? {
+        id: analysisRow.id,
+        riskScore: analysisRow.overall_risk_score,
+        riskLevel: analysisRow.risk_level,
+        createdAt: analysisRow.created_at
       } : null
     };
 
@@ -81,7 +110,7 @@ export async function GET(request: Request) {
 
   } catch (error: any) {
     console.error('Contract status error:', error);
-    
+
     if (error instanceof AppError) {
       return NextResponse.json(
         { success: false, error: error.message, code: error.code },
