@@ -19,6 +19,10 @@ interface RiskPattern {
   pattern: RegExp;
   description: string;
   recommendation: string;
+  /** True when negation IS the risk ("nothing limits liability",
+   *  "shall not compete", "no warranty given"): the negation guard
+   *  must not suppress these. */
+  negationIsRisk?: boolean;
 }
 
 const RISK_PATTERNS: RiskPattern[] = [
@@ -29,12 +33,13 @@ const RISK_PATTERNS: RiskPattern[] = [
     pattern: /\b(unlimited liability|liability (is|shall be) unlimited|no cap on (its |the )?liability|liability[^.]{0,60}not (be )?limited|nothing[^.]{0,80}limits?[^.]{0,40}liability)\b/i,
     description: 'The text exposes a party to liability without a stated cap.',
     recommendation: 'Negotiate an aggregate liability cap tied to fees paid.',
+    negationIsRisk: true,
   },
   {
     title: 'Broad indemnity obligation',
     risk_type: 'INDEMNIFICATION',
     severity: 'high',
-    pattern: /\bindemnif(y|ies|ication)\b[^.]{0,120}\b(all|any|against)\b/i,
+    pattern: /\bindemnif\w+\b/i,
     description: 'An indemnity obligation appears in this section; check its scope and any cap.',
     recommendation: 'Narrow the indemnity to third-party claims caused by the indemnifying party and cap it.',
   },
@@ -93,6 +98,7 @@ const RISK_PATTERNS: RiskPattern[] = [
     pattern: /\b(non[- ]compete|shall not compete|exclusiv(e|ity)|must not (provide|supply)[^.]{0,60}competitor)\b/i,
     description: 'A non-compete or exclusivity restriction appears in this section.',
     recommendation: 'Check scope, territory and duration against your other customers.',
+    negationIsRisk: true,
   },
   {
     title: 'Non-solicitation',
@@ -133,19 +139,76 @@ const RISK_PATTERNS: RiskPattern[] = [
     pattern: /\b(as is|disclaims? (all )?warrant|no warrant\w+ (is|are) (given|made))\b/i,
     description: 'Warranties are disclaimed in this section.',
     recommendation: 'Check what service levels or remedies remain if the service fails.',
+    negationIsRisk: true,
+  },
+  {
+    title: 'Liquidated damages',
+    risk_type: 'PAYMENT',
+    severity: 'medium',
+    pattern: /\bliquidated damages\b/i,
+    description: 'Liquidated damages are payable under this section; check the trigger and daily/aggregate amount.',
+    recommendation: 'Cap liquidated damages in aggregate and confirm they are the exclusive remedy for the delay.',
+  },
+  {
+    title: 'Binding arbitration',
+    risk_type: 'JURISDICTION',
+    severity: 'low',
+    pattern: /\b(binding arbitration|resolved by arbitration|arbitration in)\b/i,
+    description: 'Disputes go to binding arbitration under this section; check seat, rules and cost allocation.',
+    recommendation: 'Confirm the arbitration seat and rules are workable and carve out injunctive relief.',
+  },
+  {
+    title: 'Jury trial waiver',
+    risk_type: 'JURISDICTION',
+    severity: 'low',
+    pattern: /\b(waiv\w+[^.]{0,40}jury|jury trial[^.]{0,30}waiv)/i,
+    description: 'A jury trial waiver appears in this section.',
+    recommendation: 'Confirm the waiver is mutual and understood before signing.',
+    negationIsRisk: true,
+  },
+  {
+    title: 'Assignment without consent',
+    risk_type: 'GENERAL',
+    severity: 'medium',
+    pattern: /\bassign\w*\b[^.]{0,80}\bwithout (the )?(prior )?(written )?consent\b/i,
+    description: 'A party may assign without consent under this section.',
+    recommendation: 'Require consent for assignment except to a successor in a genuine sale of business.',
   },
 ];
 
 function sentencesOf(text: string): string[] {
-  return text
-    .replace(/\s+/g, ' ')
-    .split(/(?<=[.;])\s+(?=[A-Z0-9(])/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 25);
+  const out: string[] = [];
+  for (const rawLine of String(text || '').split(/\n+/)) {
+    const line = rawLine.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    if (line.includes('|')) { out.push(line); continue; }
+    const masked = line.replace(/(\d)\.(\d)/g, '$1\u0001$2');
+    for (const part of masked.split(/(?<=[.!?])\s+(?=[A-Z0-9("])/)) {
+      const sentence = part.replace(/\u0001/g, '.').trim();
+      if (sentence.length >= 12) out.push(sentence);
+    }
+  }
+  return out;
 }
 
 function quoteOf(sentence: string): string {
-  return sentence.length <= 240 ? sentence : `${sentence.slice(0, 237).trim()}...`;
+  return sentence; // full sentence, never truncated
+}
+
+/**
+ * Negation guard (brutal-test fix): the keyword patterns were
+ * negation-blind — "shall NOT auto-renew", "no early termination
+ * fee", "shall not increase fees" and "does not assign IP" all
+ * flagged as the risk they expressly exclude. A negation cue in
+ * the words immediately before the pattern match suppresses the
+ * hit, unless the pattern's negation IS the risk (uncapped
+ * liability, non-compete, warranty disclaimer).
+ */
+const NEGATION_BEFORE = /\b(not|no|never|nothing|neither|nor|without|cannot|does not|do not|shall not|must not|may not|will not|is not|are not)\b[^.;]{0,60}$/i;
+
+export function isNegatedMatch(sentence: string, matchIndex: number): boolean {
+  const before = sentence.slice(Math.max(0, matchIndex - 80), matchIndex);
+  return NEGATION_BEFORE.test(before);
 }
 
 /** Extractive risks for one group: pattern hits with exact quotes. */
@@ -155,7 +218,9 @@ export function extractiveRisks(group: MapGroup): any[] {
   for (const unit of group.units) {
     for (const sentence of sentencesOf(unit.text)) {
       for (const rule of RISK_PATTERNS) {
-        if (!rule.pattern.test(sentence)) continue;
+        const match = rule.pattern.exec(sentence);
+        if (!match) continue;
+        if (!rule.negationIsRisk && isNegatedMatch(sentence, match.index)) continue;
         // False-positive guard (live hard-test defect): a capped
         // contract's standard carve-out ("nothing limits liability
         // for death/fraud") must not read as uncapped liability when
@@ -165,7 +230,7 @@ export function extractiveRisks(group: MapGroup): any[] {
           /\b(aggregate liability|liability cap|cap(ped)? at|shall not exceed|maximum aggregate|greater of[^.]{0,60}charges)\b/i.test(unit.text) &&
           !/\b(unlimited liability|liability (is|shall be) unlimited)\b/i.test(sentence)
         ) continue;
-        const key = `${rule.title}|${unit.clauseTitle || ''}`;
+        const key = `${rule.title}|${unit.chunkId}|${sentence.toLowerCase()}`;
         if (seen.has(key)) continue;
         seen.add(key);
         risks.push({
@@ -176,6 +241,10 @@ export function extractiveRisks(group: MapGroup): any[] {
           risk_type: rule.risk_type,
           clause_title: unit.clauseTitle || 'Untitled section',
           source_quote: quoteOf(sentence),
+          chunk_id: unit.chunkId,
+          page_number: unit.pageNumber,
+          verified: false,
+          verification_status: 'unverified',
           extractive_fallback: true,
         });
       }

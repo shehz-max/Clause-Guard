@@ -1,5 +1,7 @@
-// In-memory rate limiter for Vercel serverless
-// For production, consider using Vercel KV or Redis
+// In-memory rate limiter: per-instance only, resets on cold start,
+// and IP keys are shared behind NAT. It is a first line of defence;
+// the durable per-user limit is checkUserRateLimit in
+// rate-limit-db.ts (Postgres counter, migration 013).
 
 interface RateLimitConfig {
   windowMs: number;
@@ -152,12 +154,23 @@ export function validateUUID(id: string): boolean {
 }
 
 export function sanitizeFilename(filename: string): string {
-  // Remove path traversal and dangerous characters
-  return filename
-    .replace(/\.\./g, '') // Remove path traversal
-    .replace(/[<>:"|?*]/g, '') // Remove special characters
-    .replace(/\\/g, '/') // Normalize backslashes
-    .substring(0, 255); // Limit length
+  // Basename only: directory parts (either slash flavour) are
+  // dropped, never preserved. Control chars and shell/HTML-hostile
+  // characters go; leading dots go so ".pdf" cannot pose as a name.
+  const base = filename.split(/[\\/]/).pop() || '';
+  const cleaned = base
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[<>:"|?*]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+/, '')
+    .trim();
+  if (cleaned.length <= 120) return cleaned;
+  // Truncate the stem, never the extension: the old substring(0,255)
+  // silently ate ".pdf" off long names, breaking type detection.
+  const dot = cleaned.lastIndexOf('.');
+  const ext = dot > 0 && cleaned.length - dot <= 10 ? cleaned.slice(dot) : '';
+  const stem = ext ? cleaned.slice(0, dot) : cleaned;
+  return stem.slice(0, 120 - ext.length).trimEnd() + ext;
 }
 
 export function validateFileType(filename: string, allowedTypes: string[]): boolean {
@@ -200,10 +213,11 @@ export function applySecurityHeaders(response: Response): Response {
   });
 }
 
-// Request size limits
+// Request size limits. File/text caps live in upload-limits.ts
+// (single source of truth); these mirror them for legacy callers.
 export const REQUEST_LIMITS = {
-  maxFileSize: 50 * 1024 * 1024, // 50MB
-  maxTextLength: 10 * 1024 * 1024, // 10MB
+  maxFileSize: 4 * 1024 * 1024,
+  maxTextLength: 500000,
   maxJsonBody: 1 * 1024 * 1024, // 1MB
 };
 

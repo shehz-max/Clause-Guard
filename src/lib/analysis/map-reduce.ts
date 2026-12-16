@@ -62,6 +62,44 @@ export const MAP_GROUP_MAX_CHARS = 18000;
 export const MAP_GROUP_MAX_UNITS = 12;
 
 /**
+ * Provider routing sized to TPM (brutal-test fix): one 18k-char
+ * group is ~4.5k input tokens + prompt + 1.6k output, which alone
+ * busts Groq's stated 6,000 TPM. Gemini groups stay 18k; any group
+ * routed to (or falling back to) Groq is split to <=9k chars
+ * (~2.25k input + prompt + capped output fits one Groq minute),
+ * and Groq calls are serialised/paced in group-analyzer.ts.
+ */
+export const GROQ_GROUP_MAX_CHARS = 9000;
+
+/** Split a group into provider-sized sub-groups, preserving every
+ *  character and chunk id (oversized units are text-sliced). */
+export function splitGroup(group: MapGroup, maxChars: number): MapGroup[] {
+  if (group.chars <= maxChars) return [group];
+  const units: MapUnit[] = [];
+  for (const unit of group.units) {
+    if (unit.text.length <= maxChars) { units.push(unit); continue; }
+    const parts = Math.ceil(unit.text.length / maxChars);
+    for (let i = 0; i < parts; i++) {
+      units.push({ ...unit, text: unit.text.slice(i * maxChars, (i + 1) * maxChars), part: i + 1, parts });
+    }
+  }
+  const out: MapGroup[] = [];
+  let current: MapUnit[] = [];
+  let chars = 0;
+  const flush = () => {
+    if (!current.length) return;
+    out.push({ index: group.index, units: current, chunkIds: [...new Set(current.map((u) => u.chunkId))], chars });
+    current = []; chars = 0;
+  };
+  for (const unit of units) {
+    if (current.length && chars + unit.text.length > maxChars) flush();
+    current.push(unit); chars += unit.text.length;
+  }
+  flush();
+  return out;
+}
+
+/**
  * Partition all chunks into groups. Every chunk appears, in order,
  * and the union of unit texts is the full chunk text — coverage is
  * structural, not sampled.
@@ -128,7 +166,21 @@ const norm = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim().toLower
 
 const SEVERITY_RANK: Record<string, number> = { high: 3, medium: 2, low: 1 };
 
-/** Dedupe risks across groups; keep the most severe wording. */
+/**
+ * Dedupe risks across groups by EVIDENCE identity, not title.
+ * Title dedupe destroyed findings: 100 same-title risks in
+ * different clauses collapsed to 1. Same evidence sentence cited
+ * twice (split halves, retries) is one risk; same title on
+ * different evidence is different risks. Legacy risks without
+ * evidence identity fall back to type+title+clause.
+ */
+export function riskIdentityKey(risk: any): string {
+  if (risk?.evidence_id && risk?.chunk_id) return `ev|${risk.chunk_id}|${risk.evidence_id}`;
+  if (risk?.chunk_id && risk?.source_quote) return `quote|${risk.chunk_id}|${norm(risk.source_quote)}`;
+  if (risk?.source_quote) return `quote|${norm(risk.clause_title || '')}|${norm(risk.source_quote)}`;
+  return `title|${norm(risk?.risk_type || '')}|${norm(risk?.title || '')}|${norm(risk?.clause_title || '')}`;
+}
+
 export function mergeRisks(results: MapResult[]): any[] {
   const byKey = new Map<string, any>();
   for (const result of results) {
@@ -137,7 +189,7 @@ export function mergeRisks(results: MapResult[]): any[] {
       const title = String(risk.title || '').trim();
       if (!title) continue;
       const severity = ['low', 'medium', 'high'].includes(risk.severity) ? risk.severity : 'medium';
-      const key = `${norm(risk.risk_type || '')}|${norm(title)}`;
+      const key = riskIdentityKey(risk);
       const existing = byKey.get(key);
       const candidate = { ...risk, title, severity };
       if (
@@ -163,43 +215,48 @@ function firstSentences(text: string, maxChars = 320): string {
 }
 
 /**
- * One clause entry per titled chunk, in document order. Entries the
- * model returned are matched to real chunk titles; a titled chunk
- * the model skipped (or whose group failed) gets an extractive
- * entry quoting its own opening text — present and honest, never
- * silently missing.
+ * One clause entry per titled chunk, in document order — including
+ * duplicate titles (main-body "21. General" and a schedule
+ * "21. General" are two clauses; title-keyed merge collapsed them
+ * to one). Model entries are matched to chunk occurrences in order
+ * (or by chunk_id when present); a titled chunk the model skipped
+ * gets an extractive entry quoting its own opening text.
  */
 export function mergeClauses(results: MapResult[], chunks: AnalysisChunk[]): any[] {
-  const byTitle = new Map<string, any>();
+  const queues = new Map<string, any[]>();
+  const byChunkId = new Map<string, any>();
   for (const result of results) {
     for (const clause of result.clauses || []) {
       if (!clause || typeof clause !== 'object') continue;
       const title = String(clause.clause_title || '').trim();
       if (!title || !String(clause.plain_english || '').trim()) continue;
-      const existing = byTitle.get(norm(title));
-      if (!existing || String(clause.plain_english).length > String(existing.plain_english || '').length) {
-        byTitle.set(norm(title), { ...clause, clause_title: title });
-      }
+      const entry = { ...clause, clause_title: title };
+      if (clause.chunk_id) byChunkId.set(String(clause.chunk_id), entry);
+      const queue = queues.get(norm(title)) || [];
+      queue.push(entry);
+      queues.set(norm(title), queue);
     }
   }
 
   const merged: any[] = [];
-  const seenTitles = new Set<string>();
   for (const chunk of chunks) {
     const title = String(chunk.clause_title || '').trim();
-    if (!title || seenTitles.has(norm(title))) continue;
-    seenTitles.add(norm(title));
-    const found = byTitle.get(norm(title));
+    if (!title) continue;
+    const queue = queues.get(norm(title)) || [];
+    const found = byChunkId.get(chunk.id) || queue.shift();
     if (found) {
-      merged.push(found);
+      merged.push({ ...found, clause_title: title, chunk_id: chunk.id });
     } else {
       merged.push({
         clause_title: title,
+        chunk_id: chunk.id,
         plain_english: firstSentences(String(chunk.content || '')),
         is_standard: false,
         legal_summary: 'Extractive entry from the clause text; detailed analysis of this section did not complete.',
         key_terms: [],
         extractive_fallback: true,
+        verified: false,
+        verification_status: 'unverified',
       });
     }
   }
@@ -233,15 +290,29 @@ export function assembleSummary(input: {
   clauses: any[];
   chunks: AnalysisChunk[];
   filename?: string | null;
+  /** Groups that failed/provisional: summary must not overclaim. */
+  degraded?: boolean;
+  failedGroups?: number;
+  /** Measured evidence coverage percent (evidence.ts). */
+  coveragePercent?: number;
 }): string {
   const { points, risks, clauses, chunks } = input;
   const high = risks.filter((r) => r.severity === 'high').length;
   const cleanPoints = points.filter((pt) => !/^Section "/.test(pt));
   const lead = (cleanPoints.length ? cleanPoints : []).slice(0, 4).join(' ');
-  const structure = `The review covered all ${chunks.length} indexed section${chunks.length === 1 ? '' : 's'}${clauses.length ? `, including ${clauses.slice(0, 4).map((c) => c.clause_title).join(', ')}` : ''}.`;
+  const degraded = input.degraded || (input.failedGroups ?? 0) > 0
+    || (input.coveragePercent !== undefined && input.coveragePercent < 99);
+  const coverageText = input.coveragePercent !== undefined
+    ? ` Evidence coverage was ${input.coveragePercent}% of the contract text.`
+    : '';
+  const structure = degraded
+    ? `The review covered ${chunks.length} indexed section${chunks.length === 1 ? '' : 's'}${clauses.length ? `, including ${clauses.slice(0, 4).map((c) => c.clause_title).join(', ')}` : ''}, but ${input.failedGroups ? `${input.failedGroups} section group${input.failedGroups === 1 ? '' : 's'} could not be fully analyzed` : 'part of the analysis is degraded'}, so this summary is incomplete.${coverageText}`
+    : `The review covered all ${chunks.length} indexed section${chunks.length === 1 ? '' : 's'}${clauses.length ? `, including ${clauses.slice(0, 4).map((c) => c.clause_title).join(', ')}` : ''}.${coverageText}`;
   const riskLine = risks.length
     ? `It flagged ${risks.length} risk${risks.length === 1 ? '' : 's'}${high ? `, ${high} of them high severity` : ''}, led by ${risks[0].title}.`
-    : 'No material risks were flagged in any section.';
+    : degraded
+      ? 'No material risks were flagged in the sections that completed analysis; unreviewed sections may still contain risks.'
+      : 'No material risks were flagged in any section.';
   return [lead, structure, riskLine].filter(Boolean).join(' ').trim();
 }
 
@@ -254,6 +325,11 @@ export interface FullCoverage {
   groups_failed: number;
   coverage_complete: boolean;
   coverage_note: string;
+  /** Measured evidence coverage (full sentences/tables shown to the
+   *  model vs source chars), when the caller computed it. */
+  evidence_coverage_percent?: number;
+  evidence_chars?: number;
+  source_chars?: number;
 }
 
 export function computeFullCoverage(input: {
@@ -261,14 +337,20 @@ export function computeFullCoverage(input: {
   groupsTotal: number;
   completedChunkIds: Set<string> | string[];
   failedGroups: number;
+  evidenceCoveragePercent?: number;
+  evidenceChars?: number;
+  sourceChars?: number;
 }): FullCoverage {
   const total = input.chunks.length;
   const titled = input.chunks.filter((c) => c.clause_title).length;
   const reviewed = new Set(input.completedChunkIds).size;
-  const complete = reviewed >= total && input.failedGroups === 0;
+  const percent = input.evidenceCoveragePercent;
+  const complete = reviewed >= total && input.failedGroups === 0
+    && (percent === undefined || percent >= 99);
+  const percentText = percent !== undefined ? ` Evidence coverage: ${percent}% of contract text.` : '';
   const note = complete
-    ? `Reviewed all ${total} section${total === 1 ? '' : 's'} of this contract, section by section.`
-    : `Reviewed ${reviewed} of ${total} sections. ${input.failedGroups} section group${input.failedGroups === 1 ? '' : 's'} could not be analyzed after retries; use Retry analysis or Ask to check those clauses.`;
+    ? `Reviewed all ${total} section${total === 1 ? '' : 's'} of this contract, section by section.${percentText}`
+    : `Reviewed ${reviewed} of ${total} sections. ${input.failedGroups} section group${input.failedGroups === 1 ? '' : 's'} could not be analyzed after retries; use Retry analysis or Ask to check those clauses.${percentText}`;
   return {
     total_chunks: total,
     titled_chunks: titled,
@@ -278,5 +360,78 @@ export function computeFullCoverage(input: {
     groups_failed: input.failedGroups,
     coverage_complete: complete,
     coverage_note: note,
+    ...(percent !== undefined
+      ? { evidence_coverage_percent: percent, evidence_chars: input.evidenceChars, source_chars: input.sourceChars }
+      : {}),
   };
+}
+
+/** Reduce batching: summary points batched to <=6k chars per call
+ *  (one unbounded prompt used to truncate at the provider). */
+export const REDUCE_BATCH_MAX_CHARS = 6000;
+
+export function batchReducePoints(points: string[], maxChars = REDUCE_BATCH_MAX_CHARS): string[][] {
+  const batches: string[][] = [];
+  let current: string[] = [];
+  let chars = 0;
+  for (const point of points) {
+    const text = String(point || '').trim();
+    if (!text) continue;
+    if (current.length && chars + text.length > maxChars) {
+      batches.push(current);
+      current = [];
+      chars = 0;
+    }
+    current.push(text.slice(0, maxChars));
+    chars += Math.min(text.length, maxChars);
+  }
+  if (current.length) batches.push(current);
+  return batches;
+}
+
+/** Checklist digest batching: late clauses must not be truncated
+ *  out of the digest before a "missing" verdict is made. */
+export const CHECKLIST_DIGEST_BATCH_CHARS = 6000;
+
+export function batchClauseDigest(clauses: any[], maxChars = CHECKLIST_DIGEST_BATCH_CHARS): string[] {
+  const batches: string[] = [];
+  let current = '';
+  for (const clause of clauses) {
+    const line = `${clause.clause_title}: ${String(clause.plain_english || '').slice(0, 400)}`;
+    if (current && current.length + line.length + 1 > maxChars) {
+      batches.push(current);
+      current = '';
+    }
+    current = current ? `${current}\n${line}` : line;
+  }
+  if (current) batches.push(current);
+  return batches;
+}
+
+const ALIGNMENT_RANK: Record<string, number> = { aligned: 3, deviant: 2, missing: 1 };
+
+/** A checklist topic is missing only if every digest batch says so. */
+export function mergeChecklistComparisons(batches: any[][]): any[] {
+  const byTopic = new Map<string, any>();
+  for (const comparisons of batches) {
+    for (const comp of comparisons) {
+      const key = `${String(comp.source_title || '').toLowerCase()}|${String(comp.topic || '').toLowerCase()}`;
+      const existing = byTopic.get(key);
+      if (!existing || (ALIGNMENT_RANK[comp.alignment] || 0) > (ALIGNMENT_RANK[existing.alignment] || 0)) {
+        byTopic.set(key, comp);
+      }
+    }
+  }
+  return [...byTopic.values()];
+}
+
+/** Full negotiation original_text must appear in the contract
+ *  (ellipsis parts each verified), not just a 160-char prefix. */
+export function originalTextVerified(original: string, chunks: any[]): boolean {
+  const text = norm(original);
+  if (text.length < 20) return false;
+  const corpus = chunks.map((c: any) => norm(c.content || '')).join('\n');
+  const parts = text.split(/\.\.\.|…/).map((part) => part.trim()).filter((part) => part.length >= 20);
+  if (parts.length === 0) return corpus.includes(text);
+  return parts.every((part) => corpus.includes(part));
 }

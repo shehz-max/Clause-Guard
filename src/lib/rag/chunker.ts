@@ -19,17 +19,45 @@ function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4)
 }
 
-// Detect if text is a legal clause heading
-function isClauseHeading(text: string): boolean {
+// Detect if text is a legal clause heading.
+//
+// Hardened after the brutal test: fee-table / money lines were
+// becoming clause titles ("TOTAL USD 500,000", "1. USD 500,000",
+// "3.5 million") and exploding one contract into hundreds of
+// chunks. A heading names a topic; a line carrying an amount, a
+// percentage or a table row is content, however it is numbered or
+// capitalised. Rejecting it as a heading only packs it into the
+// surrounding clause, which is where it belongs.
+const MONEY_OR_MEASURE =
+  /[$€£¥₹]\s?\d|\b(USD|EUR|GBP|PKR|AED|SAR|INR)\s?\d|\d{1,3}(,\d{3})+|\d+(\.\d+)?\s?%|\b\d+(\.\d+)?\s?(million|billion|thousand)\b/i;
+
+export function isClauseHeading(text: string): boolean {
   const trimmed = text.trim()
+  if (!trimmed) return false
+  // Table rows and amount/measure lines are never headings.
+  if (trimmed.includes('|') || trimmed.includes('=')) return false
+  if (MONEY_OR_MEASURE.test(trimmed)) return false
+  // European-style grouped amounts ("2.500.000") mimic sub-clause
+  // numbering; a real sub-clause has at most short numeric segments
+  // followed by words.
+  if (/^\d{1,3}(\.\d{3})+\b/.test(trimmed)) return false
+  // Mostly digits = a figure, not a title (clause number aside).
+  const digits = (trimmed.match(/\d/g) || []).length
+  if (digits > 0 && digits / trimmed.replace(/\s/g, '').length > 0.35) return false
 
   // Named legal divisions and numbered clauses; bare years are not headings.
   if (/^(Article|Clause|Section|Schedule|Annex|Appendix)\s+([0-9]+(\.[0-9]+)*|[IVX]+)\b/i.test(trimmed)) return true
-  if (/^\d+(\.\d+)+[.:\s]/.test(trimmed)) return true
+  // Dotted sub-clause: number, then a real word (not another figure).
+  if (/^\d+(\.\d+)+[.:\s]+[A-Za-z]{2,}/.test(trimmed)) return true
   if (/^\d+[.)]\s+[A-Z]/.test(trimmed)) return true
+  // Unnumbered heading styles are short by nature; a long line is
+  // body text even when capitalised or colon-terminated.
+  if (trimmed.length > 120) return false
 
-  // ALL CAPS headings (common in legal docs)
-  if (trimmed.length <= 90 && /^[A-Z][A-Z0-9\s&/(),.'-]{3,}[A-Z0-9)]$/.test(trimmed) && !/[.;]$/.test(trimmed)) return true
+  // ALL CAPS headings (common in legal docs), but a capitalised
+  // amount line is not one: no long digit runs.
+  if (trimmed.length <= 90 && !/\d{4,}/.test(trimmed) &&
+      /^[A-Z][A-Z0-9\s&/(),.'-]{3,}[A-Z0-9)]$/.test(trimmed) && !/[.;]$/.test(trimmed)) return true
 
   // Headings ending with colon
   if (/^[A-Z][A-Za-z\s&/()-]{2,60}:$/.test(trimmed)) return true

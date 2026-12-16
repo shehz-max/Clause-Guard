@@ -42,10 +42,30 @@ export async function requireUser(): Promise<RequireUserResult> {
  * Uses the admin client AFTER authentication, with an explicit owner
  * filter, so a second account gets the same 404 as a missing document.
  */
+/** True when PostgREST/Postgres says a column/table is not there
+ *  yet (migration not applied). Callers degrade, never 500. */
+export function isMissingSchemaError(error: any): boolean {
+  if (!error) return false;
+  const code = String(error.code || '');
+  const message = String(error.message || '');
+  return code === '42703' || code === '42P01' || code === 'PGRST204' ||
+    /column .* does not exist|Could not find the .* column|relation .* does not exist/i.test(message);
+}
+
 export async function getOwnedDocument(userId: string, documentId: string) {
   const supabase = createAdminClient()
+  // Includes indexing-gate fields (migration 013); before that
+  // migration lands, fall back to the legacy column set instead of
+  // 404-ing every document.
+  const extended = await (supabase.from('documents') as any)
+    .select('id, user_id, filename, status, chunk_count, indexed_at, created_at, ingestion_warnings')
+    .eq('id', documentId)
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (!extended.error) return extended.data || null
+  if (!isMissingSchemaError(extended.error)) return null
   const { data, error } = await (supabase.from('documents') as any)
-    .select('id, user_id, filename, status')
+    .select('id, user_id, filename, status, created_at')
     .eq('id', documentId)
     .eq('user_id', userId)
     .maybeSingle()

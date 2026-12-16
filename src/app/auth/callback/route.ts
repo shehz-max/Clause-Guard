@@ -2,13 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-
-// Only internal paths may be used as the post-auth destination, so an
-// email link can never bounce a signed-in user to an external site.
-function safeNext(next: string | null): string {
-  if (next && next.startsWith('/') && !next.startsWith('//')) return next
-  return '/dashboard'
-}
+import { safeNext } from '@/lib/auth/safe-next'
 
 function loginError(origin: string) {
   const url = new URL('/auth/login', origin)

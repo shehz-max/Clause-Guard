@@ -6,7 +6,7 @@ export default function UploadPage() {
       <div className="mb-6">
         <h1 className="text-3xl leading-[1.1] text-[#171b22]">Upload a contract</h1>
         <p className="text-sm text-[#5c6470] mt-1.5">
-          PDF or DOCX, text-based, up to 10 MB. It stays in your workspace only.
+          PDF or DOCX, text-based, up to 4 MB (about 200 pages). Longer contracts: split into parts for now. It stays in your workspace only.
         </p>
       </div>
       <FileDropzone />
