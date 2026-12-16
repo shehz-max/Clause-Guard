@@ -9,7 +9,7 @@ const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'ut
 test('stall fix: group sizing fits output budget, hard doc = few groups', () => {
   assert.equal(MAP_GROUP_MAX_CHARS, 12000);
   assert.equal(MAP_GROUP_MAX_UNITS, 8);
-  assert.equal(GROQ_GROUP_MAX_CHARS, 2600);
+  assert.equal(GROQ_GROUP_MAX_CHARS, 2400);
   const chunks = Array.from({ length: 31 }, (_, i) => ({
     id: `c${i}`, clause_title: `${i + 1}. Clause`, page_number: 1,
     content: 'x'.repeat(1180),
@@ -41,11 +41,11 @@ test('stall fix: absolute deadlines at every entry point', () => {
 
 test('stall fix: no quota stampede routing', () => {
   const pipeline = src('src/lib/analysis/pipeline.ts');
-  assert.match(pipeline, /GROUP_CONCURRENCY = 2/);
+  assert.match(pipeline, /GROUP_CONCURRENCY = 1/);
   assert.match(pipeline, /analyzeGroup\(group, provider, signal/);
   const analyzer = src('src/lib/analysis/group-analyzer.ts');
-  assert.match(analyzer, /No cross-provider fallback on a minute-window 429/);
+  assert.match(analyzer, /Fallback symmetry: minute-429 falls back too/);
   assert.match(analyzer, /GEMINI_MAX_OUTPUT = 4000/);
-  assert.match(src('src/lib/gemini.ts'), /thinkingBudget: 0/);
+  assert.match(src('src/lib/gemini.ts'), /thinkingLevel: 'minimal'/);
   assert.match(pipeline, /Continuation chain HTTP/);
 });

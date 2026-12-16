@@ -1,7 +1,36 @@
 import { createGroq } from '@ai-sdk/groq'
 
+/**
+ * gpt-oss models are REASONING models: at the default (medium)
+ * effort one analysis subgroup burned 2,046 reasoning tokens and
+ * truncated inside reasoning with empty content (proven 16 Dec
+ * 2026, 4-groups root cause). reasoning_effort 'low' measured 5
+ * reasoning tokens, finishReason stop, valid JSON, 3/3 runs.
+ * @ai-sdk/groq 1.0.0 silently DROPS providerOptions, so the field
+ * is injected into the request body here; callers also pass
+ * providerOptions for when the SDK learns to forward it.
+ */
+export const GROQ_REASONING_EFFORT = 'low';
+
+export function withGroqReasoningEffort(body: string): string {
+  try {
+    const parsed = JSON.parse(body);
+    if (typeof parsed?.model === 'string' && parsed.model.startsWith('openai/gpt-oss')) {
+      parsed.reasoning_effort = GROQ_REASONING_EFFORT;
+      return JSON.stringify(parsed);
+    }
+  } catch { /* non-JSON body: pass through untouched */ }
+  return body;
+}
+
 const groq = createGroq({
   apiKey: process.env.GROQ_API_KEY,
+  fetch: async (input: any, init: any) => {
+    if (init && typeof init.body === 'string') {
+      init = { ...init, body: withGroqReasoningEffort(init.body) };
+    }
+    return fetch(input, init);
+  },
 })
 
 // Default model for generation

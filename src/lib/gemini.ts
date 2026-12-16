@@ -11,13 +11,18 @@ export const embeddingModel = genAI.getGenerativeModel({
   model: EMBEDDING_MODEL,
 })
 
-// Gemini model for text generation. gemini-1.5-flash is retired;
-// gemini-2.5-flash is verified on this key (9 Dec 2026). Its free
-// tier is request-limited (~10 RPM) but token-generous, unlike the
-// Groq free tier whose per-minute token cap a multi-group contract
-// analysis bursts within two calls — so analysis generation runs
-// Gemini-first with Groq as fallback (group-analyzer.ts).
-export const GENERATION_MODEL = 'gemini-2.5-flash'
+// Gemini model for text generation, routed EXPLICITLY to
+// Flash-Lite (bundle fix, 16 Dec 2026): gemini-2.5-flash was
+// silently aliased by Google to gemini-3.5-flash-lite
+// (modelVersion in responses) and gemini-2.5-flash-lite is
+// retired (404, Google directs to gemini-3.5-flash-lite).
+// Proven on the connector key 16 Dec: 10.5k-char group prompt,
+// finishReason STOP, valid JSON, ~5.7s. Free tier is
+// request-limited but token-generous, unlike Groq's per-minute
+// token cap — so analysis runs Gemini-primary for every group
+// with Groq as fallback (group-analyzer.ts). The Google SDK has
+// no internal retries, so no quota triple-burn on this side.
+export const GENERATION_MODEL = 'gemini-3.5-flash-lite'
 export const generativeModel = genAI.getGenerativeModel({
   model: GENERATION_MODEL,
 })
@@ -34,10 +39,11 @@ export async function generateGeminiText(
       // Deterministic gates/analysis: temperature 0 everywhere
       // (brutal-test fix; only Ask set it before).
       temperature: 0,
-      // 2.5 Flash thinks by default and thinking tokens count
-      // against maxOutputTokens: dense group JSON deterministically
-      // truncated at MAX_TOKENS, multiplying calls via parse-splits.
-      thinkingConfig: { thinkingBudget: 0 },
+      // Flash-Lite 3.5 rejects thinkingBudget (HTTP 400, proven
+      // 16 Dec 2026); thinkingLevel 'minimal' is the equivalent
+      // no-thinking setting (zero thoughts tokens measured), so
+      // thinking cannot eat maxOutputTokens and truncate JSON.
+      thinkingConfig: { thinkingLevel: 'minimal' },
       ...(options.json ? { responseMimeType: 'application/json' } : {}),
     } as any,
   })

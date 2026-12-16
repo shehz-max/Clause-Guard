@@ -161,6 +161,17 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
                 <div className="h-full bg-[#c8102e] transition-all duration-500" style={{ width: `${progressInfo.percent}%` }} />
               </div>
             ) : null}
+            {progressInfo?.groups_total ? (
+              <p className="text-xs text-[#5c6470]">
+                {progressInfo.detailed_groups ?? progressInfo.groups_done ?? 0} of {progressInfo.groups_total} section groups detailed
+                {progressInfo.subgroups_total
+                  ? `, ${progressInfo.subgroups_done} of ${progressInfo.subgroups_total} subgroups of the current group done`
+                  : ''}
+                {progressInfo.failed_groups
+                  ? `, ${progressInfo.failed_groups} group${progressInfo.failed_groups === 1 ? '' : 's'} on extractive fallback`
+                  : ''}
+              </p>
+            ) : null}
           </div>
         </div>
       )}

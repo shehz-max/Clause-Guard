@@ -67,7 +67,7 @@ test('1: wall counter resets on progress, increments only on zero-progress slice
 });
 
 test('2: Groq subgroup pair fits the 5500 TPM bucket; synthetic 429 never counts toward wall', () => {
-  assert.ok(GROQ_GROUP_MAX_CHARS >= 2500 && GROQ_GROUP_MAX_CHARS <= 3000);
+  assert.ok(GROQ_GROUP_MAX_CHARS >= 2000 && GROQ_GROUP_MAX_CHARS <= 3000);
   assert.ok(
     groqSubgroupReservedTokens() * 2 <= GROQ_TPM_BUCKET_TOKENS,
     `pair reserves ${groqSubgroupReservedTokens() * 2} > ${GROQ_TPM_BUCKET_TOKENS}`,

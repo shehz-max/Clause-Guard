@@ -61,12 +61,13 @@ test('4 groups: daily quota detected, minute limit is not daily', () => {
   assert.equal(isDailyQuotaError(new Error('429 rate limit, retry in 30s')), false);
 });
 
-test('status processing: complete phase reconciles to analyzed; providers alternate', () => {
+test('status processing: complete phase reconciles to analyzed; Gemini primary', () => {
   const pipeline = readFileSync('src/lib/analysis/pipeline.ts', 'utf8');
   assert.match(pipeline, /state\.phase === 'complete'[\s\S]{0,400}status: 'analyzed'/);
-  assert.match(pipeline, /group\.index % 2 === 0 \? 'gemini' : 'groq'/);
+  assert.match(pipeline, /const preferred = 'gemini' as const;/);
   const status = readFileSync('src/app/api/contract/status/route.ts', 'utf8');
   assert.match(status, /state\?\.phase === 'complete'[\s\S]{0,300}status: 'analyzed'/);
   const analyzer = readFileSync('src/lib/analysis/group-analyzer.ts', 'utf8');
-  assert.match(analyzer, /isRateLimitError\(err\) && !isDailyQuotaError\(err\)/);
+  assert.match(analyzer, /fallbackUsed/);
+  assert.doesNotMatch(analyzer, /isRateLimitError\(err\) && !isDailyQuotaError\(err\)/);
 });

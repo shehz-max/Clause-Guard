@@ -10,7 +10,8 @@ import { generateNegotiationLanguage } from './negotiation-generator';
 import { calculateRiskScore } from './scorer';
 import { withTimeout } from './retry';
 import { evidenceCoverage } from './evidence';
-import { INJECTION_RULE, wrapUntrusted, isRateLimitError, providerErrorText } from '../prompt-guard.ts';
+import { INJECTION_RULE, wrapUntrusted, isRateLimitError, isAbortError, providerErrorText } from '../prompt-guard.ts';
+import { analysisEvidenceSnapshot } from '../contract-status';
 import {
   activeDailyDeadProviders,
   rateLimitWallDecision,
@@ -58,15 +59,28 @@ export { retryDelayMs } from './retry';
  */
 
 const SLICE_BUDGET_MS = 45000;
-const MIN_GROUP_WINDOW_MS = 8000;
+// A wave may only START with a fresh, realistic window left. The old
+// 8s floor let a backoff sleep eat the 55s slice and then launched a
+// wave with 5-7s of call timeout: a doomed call that still counted
+// as an attempt. Below this window the slice chains a fresh one
+// instead (chain delay 0, full 55s), so no group call ever starts
+// starved. Applies to the backoff sleep, the map loop and reduce.
+const MIN_GROUP_WINDOW_MS = 30000;
 const GROUP_CALL_TIMEOUT_MS = 45000;
-// Speed architecture: groups run in parallel waves, no artificial
-// pacing gap. The old sequential loop + 7-8s gap made a 14-page
-// contract take 8-10 minutes; 3 groups in one parallel wave is
-// one LLM latency (~5-15s). Provider 429s requeue only that group.
-const GROUP_CONCURRENCY = 2;
+// Sequential pacing (bundle fix, 16 Dec 2026): one group at a
+// time. Parallel waves burst the free-tier minute quotas (Gemini
+// RPM, Groq TPM) and manufactured the 429s that terminalised
+// groups; Gemini Flash-Lite answers a group in ~6s, so 4 groups
+// sequential still fit one 45s slice, and resumable slices cover
+// longer contracts without quota stampedes.
+const GROUP_CONCURRENCY = 1;
 const MAX_RATE_LIMIT_SLICES = 6;
 const MAX_GROUP_ATTEMPTS = 3;
+// Timeouts/aborts are transient (starved window, provider stall),
+// not group failures: they never consume MAX_GROUP_ATTEMPTS. This
+// separate, higher cap only stops a group that times out forever
+// from burning slices; rotation means it cannot starve the rest.
+const MAX_TIMEOUT_ATTEMPTS = 8;
 const MAX_REDUCE_ATTEMPTS = 3;
 const MAX_SLICES = 60;
 
@@ -77,6 +91,11 @@ interface AnalysisState {
   next_group: number;
   results: MapResult[];
   attempts: Record<string, number>;
+  /** Every wave launch per group, incl. 429/timeout. Rotation key
+   *  only (least-tried first); never an exhaustion counter. */
+  tries?: Record<string, number>;
+  /** Timeout/abort count per group; capped by MAX_TIMEOUT_ATTEMPTS. */
+  timeout_attempts?: Record<string, number>;
   failed_groups: number[];
   reduce_attempts: number;
   slices: number;
@@ -265,6 +284,10 @@ export async function runAnalysisPipeline(
     // Retry touches ONLY failed/provisional groups: completed group
     // results, attempts history for them and the summary stay.
     state = row.metadata.state as AnalysisState;
+    // Evidence survives the retry clearing failed_groups/reasons
+    // below: snapshot to the server log before mutating state.
+    console.error('[AnalysisEvidence]', JSON.stringify(
+      analysisEvidenceSnapshot(row.metadata, documentId, 'retry-failed-only')));
     state.phase = 'mapping';
     state.slices = 0;
     // A user retry starts with a fresh wall budget and fresh
@@ -276,7 +299,11 @@ export async function runAnalysisPipeline(
     state.daily_dead_providers = {};
     state.lock_until = 0;
     state.next_attempt_at = 0;
-    for (const g of state.failed_groups) delete state.attempts[String(g)];
+    for (const g of state.failed_groups) {
+      delete state.attempts[String(g)];
+      if (state.tries) delete state.tries[String(g)];
+      if (state.timeout_attempts) delete state.timeout_attempts[String(g)];
+    }
     // Failed groups currently hold extractive results; mark them
     // provisional so the map loop re-runs exactly those groups.
     state.results = state.results.map((r) =>
@@ -335,6 +362,9 @@ export async function runAnalysisPipeline(
     .update({ status: 'processing', error_message: null })
     .eq('id', documentId);
   if (options.reset && row) {
+    // The row delete below destroys failure evidence; log it first.
+    console.error('[AnalysisEvidence]', JSON.stringify(
+      analysisEvidenceSnapshot(row.metadata, documentId, 'reset')));
     await (supabase.from('analyses') as any).delete().eq('document_id', documentId);
     row = null;
   }
@@ -433,6 +463,10 @@ export async function runAnalysisPipeline(
   };
 
   // Honour a provider backoff recorded by the previous slice.
+  // Sleep it inside this slice ONLY if a fresh wave window
+  // (MIN_GROUP_WINDOW_MS) still remains afterwards; otherwise
+  // chain a delayed fresh slice. Sleeping first and launching a
+  // 5-7s doomed wave was the starved-window defect.
   try {
   if (state.next_attempt_at > Date.now()) {
     const wait = state.next_attempt_at - Date.now();
@@ -487,7 +521,14 @@ export async function runAnalysisPipeline(
         state.failed_groups = [...new Set([...state.failed_groups, g.index])];
         state.results = [...state.results.filter((r) => r.group_index !== g.index), extractiveGroupResult(g)];
         if (!state.failed_group_reasons?.[String(g.index)]) {
-          state.failed_group_reasons = { ...(state.failed_group_reasons || {}), [String(g.index)]: reason };
+          // Never-attempted groups must not read as attempted-and-
+          // failed: say so in the recorded reason.
+          const tried = (state.tries?.[String(g.index)] ?? state.attempts[String(g.index)] ?? 0) > 0
+            || Boolean(state.partial_group_parts?.[String(g.index)]);
+          state.failed_group_reasons = {
+            ...(state.failed_group_reasons || {}),
+            [String(g.index)]: tried ? reason : `Not attempted before analysis stopped: ${reason}`,
+          };
         }
       }
     };
@@ -513,12 +554,23 @@ export async function runAnalysisPipeline(
       // synthetic 429s (subgroup pairs are sized for one group).
       const dailyDead = activeDailyDeadProviders(state.daily_dead_providers);
       const waveSize = dailyDead.includes('gemini') && !dailyDead.includes('groq') ? 1 : GROUP_CONCURRENCY;
-      const wave = pending.slice(0, waveSize);
+      // Fair rotation: least-tried groups first (never-attempted
+      // before any retry), index as tiebreak. The old
+      // pending.slice(0, waveSize) always took the first groups,
+      // so a timing-out head group starved groups 3-4 until the
+      // wall marked them failed without a single attempt.
+      const triesOf = (index: number) =>
+        state.tries?.[String(index)] ?? state.attempts[String(index)] ?? 0;
+      const wave = [...pending]
+        .sort((a, b) => triesOf(a.index) - triesOf(b.index) || a.index - b.index)
+        .slice(0, waveSize);
+      state.tries = { ...(state.tries || {}) };
+      for (const g of wave) state.tries[String(g.index)] = triesOf(g.index) + 1;
       state.last_call_at = Date.now();
       let newSubgroupParts = 0;
       const outcomes = await Promise.allSettled(
         wave.map((group) => {
-          const preferred = group.index % 2 === 0 ? 'gemini' : 'groq';
+          const preferred = 'gemini' as const;
           const provider = routeProvider(preferred, state.daily_dead_providers);
           const partial = state.partial_group_parts?.[String(group.index)];
           return withTimeout(
@@ -586,21 +638,34 @@ export async function runAnalysisPipeline(
         }
         // A 429 is a provider minute-window, not a failed attempt:
         // it requeues with backoff and never exhausts the group
-        // (three 429s used to permanently fail a group). Slice cap
-        // still bounds total work.
+        // (three 429s used to permanently fail a group). A timeout/
+        // abort is likewise transient (starved window or provider
+        // stall), not evidence the group cannot be analysed: three
+        // timeouts used to permanently fail a group that may never
+        // have had a fair window. Timeouts have their own higher
+        // cap; slice cap still bounds total work.
         const rateLimitedErr = isRateLimit(err);
-        const attempts = rateLimitedErr
+        const timeoutErr = !rateLimitedErr && (isAbortError(err) || isTimeoutError(err));
+        const transientErr = rateLimitedErr || timeoutErr;
+        const attempts = transientErr
           ? (state.attempts[String(group.index)] || 0)
           : (state.attempts[String(group.index)] || 0) + 1;
         state.attempts[String(group.index)] = attempts;
-        console.error(`[Analysis] Group ${group.index} attempt ${attempts}${rateLimitedErr ? ' (rate limited, not counted)' : ''} failed: ${err?.message || err}`);
+        const timeoutAttempts = timeoutErr
+          ? (state.timeout_attempts?.[String(group.index)] || 0) + 1
+          : (state.timeout_attempts?.[String(group.index)] || 0);
+        if (timeoutErr) {
+          state.timeout_attempts = { ...(state.timeout_attempts || {}), [String(group.index)]: timeoutAttempts };
+        }
+        console.error(`[Analysis] Group ${group.index} attempt ${attempts}${rateLimitedErr ? ' (rate limited, not counted)' : timeoutErr ? ` (timeout ${timeoutAttempts}/${MAX_TIMEOUT_ATTEMPTS}, not counted)` : ''} failed: ${err?.message || err}`);
         // Persist the reason in state/metadata: console logs are
         // unreachable (Vercel scope) and the row is deleted with the
         // contract, so without this every failure was undiagnosable.
         state.failed_group_reasons = { ...(state.failed_group_reasons || {}), [String(group.index)]: providerErrorText(err).slice(0, 300) };
         state.last_error = providerErrorText(err).slice(0, 500);
         if (rateLimitedErr) { rateLimited = true; rateLimitErrors.push(err); }
-        if (!rateLimitedErr && attempts >= MAX_GROUP_ATTEMPTS) {
+        if ((!transientErr && attempts >= MAX_GROUP_ATTEMPTS)
+          || timeoutAttempts >= MAX_TIMEOUT_ATTEMPTS) {
           // Exhausted: honest extractive result (not empty, not
           // provisional), recorded as failed, other groups continue.
           state.failed_groups = [...new Set([...state.failed_groups, group.index])];
@@ -811,18 +876,41 @@ export async function runAnalysisPipeline(
 
 function progressOf(state: AnalysisState, chunksTotal: number) {
   const finishedResults = state.results.filter((r) => !r.provisional);
+  const finishedGroups = new Set(finishedResults.map((r) => r.group_index));
+  const failed = new Set(state.failed_groups);
   const chunksReviewed = new Set(finishedResults.flatMap((r) => r.chunk_ids)).size;
+  // Subgroup credit: completed Groq subgroups of an unfinished
+  // group are real progress. Counting finished groups only showed
+  // 0% for minutes while subgroups landed one by one.
+  let partialCredit = 0;
+  let subgroupsDone = 0;
+  let subgroupsTotal = 0;
+  for (const [groupIndex, partial] of Object.entries(state.partial_group_parts || {})) {
+    if (finishedGroups.has(Number(groupIndex)) || !partial?.total) continue;
+    const done = Math.min(Object.keys(partial.parts || {}).length, partial.total);
+    subgroupsDone += done;
+    subgroupsTotal += partial.total;
+    partialCredit += done / partial.total;
+  }
+  const rawPercent = state.groups_total
+    ? Math.round(((finishedResults.length + partialCredit) / state.groups_total) * 100)
+    : 0;
   return {
     phase: state.phase,
     groups_done: finishedResults.length,
+    // Detailed = finished and not extractive-fallback failed;
+    // groups_done alone counted failed groups as done.
+    detailed_groups: finishedResults.filter((r) => !failed.has(r.group_index)).length,
+    failed_groups: state.failed_groups.length,
     groups_total: state.groups_total,
+    subgroups_done: subgroupsDone,
+    subgroups_total: subgroupsTotal,
     // Instant extractive preview covers every group from second one.
     preview_ready: state.results.length >= state.groups_total && state.groups_total > 0,
     chunks_reviewed: chunksReviewed,
     chunks_total: chunksTotal,
-    percent: state.groups_total
-      ? Math.min(100, Math.round((finishedResults.length / state.groups_total) * 100))
-      : 0,
+    // Never 100% before the phase actually completes.
+    percent: state.phase === 'complete' ? 100 : Math.min(99, rawPercent),
     updated_at: state.updated_at,
   };
 }
@@ -858,6 +946,13 @@ function mergeAll(state: AnalysisState, chunks: any[], groups: ReturnType<typeof
 
 function isRateLimit(err: any): boolean {
   return isRateLimitError(err);
+}
+
+/** Timeout = provider window, not a failed attempt (bundle fix). */
+export function isTimeoutError(err: any): boolean {
+  const msg = String(err?.message || err || '');
+  return /timed out|timeout|ETIMEDOUT|deadline exceeded/i.test(msg)
+    || err?.name === 'TimeoutError';
 }
 
 const ANALYSIS_LOCK_MS = 70000;
@@ -966,7 +1061,11 @@ ${wrapUntrusted('CONTRACT', clauseDigest)}
       text = await generateGeminiText(prompt, { json: true, maxOutputTokens: 700, signal });
     } catch (err) {
       if (signal?.aborted) throw err;
-      const result = await generateText({ model: models.fast, prompt, maxTokens: 700, temperature: 0, abortSignal: signal } as any);
+      const result = await generateText({
+        model: models.fast, prompt, maxTokens: 1200, temperature: 0,
+        maxRetries: 0, abortSignal: signal,
+        providerOptions: { groq: { reasoningEffort: 'low' } },
+      } as any);
       if (result.finishReason === 'length') throw new Error('Checklist response truncated (finishReason length)');
       text = result.text;
     }

@@ -35,9 +35,9 @@ test('extractive preview flags real exposures with exact quotes, provisionally',
   assert.equal(extractiveRisks(groupChunks([chunks[2]] as any)[0]).length, 0, 'benign section invents nothing');
 });
 
-test('pipeline is parallel, unpaced, progressive and column-pruned', () => {
+test('pipeline is sequential-paced, progressive and column-pruned', () => {
   const src = readFileSync(new URL('../src/lib/analysis/pipeline.ts', import.meta.url), 'utf8');
-  assert.match(src, /GROUP_CONCURRENCY = 2/);
+  assert.match(src, /GROUP_CONCURRENCY = 1/);
   assert.match(src, /Promise\.allSettled/);
   assert.doesNotMatch(src, /MIN_CALL_GAP_MS/);
   assert.match(src, /extractiveGroupResult\(g, true\)/); // instant preview seed

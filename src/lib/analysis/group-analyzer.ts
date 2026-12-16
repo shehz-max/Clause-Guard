@@ -2,10 +2,11 @@ import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
 import { models, estimateTokens, withGroqFastBudget } from '../groq';
 import { generateGeminiText } from '../gemini';
-import { INJECTION_RULE, wrapUntrusted, isRateLimitError, isDailyQuotaError } from '../prompt-guard.ts';
+import { INJECTION_RULE, wrapUntrusted } from '../prompt-guard.ts';
 import { verifyClaim } from '../claim-verify.ts';
 import type { MapGroup, MapResult } from './map-reduce';
 import {
+  GROQ_EXPECTED_OUTPUT_TOKENS,
   GROQ_GROUP_MAX_CHARS,
   GROQ_MAX_OUTPUT_TOKENS,
   splitGroup,
@@ -23,16 +24,18 @@ import { buildEvidence, evidencePromptBlock, verifyGroupFindings } from './evide
 export type AnalysisProvider = 'gemini' | 'groq';
 
 /**
- * Provider routing sized to TPM (brutal-test fix). Groups alternate
- * Gemini/Groq so both work in parallel, but a group routed to (or
- * falling back to) Groq is first split to <=2.6k-char subgroups
- * (a pair fits the 5,500 TPM bucket; see map-reduce.ts) and its calls
- * are serialised through the Groq TPM budget — one old 18k group
- * (~6.1k tokens) alone bust the stated 6,000 TPM, and parallel
- * waves guaranteed 429s that then counted as failed attempts.
- * Every call is temperature 0, abort-signal threaded, and
- * finishReason-checked; contract text travels in UNTRUSTED
- * delimiters with an ignore-instructions rule.
+ * Provider routing (bundle fix, 16 Dec 2026): Gemini Flash-Lite
+ * is primary for EVERY group; Groq is fallback only. The old
+ * alternate-groups design was really Gemini-only anyway — the
+ * Groq path truncated inside gpt-oss reasoning on every call —
+ * and alternating forced half the groups into Groq's 6,000 TPM
+ * wall. A group falling back to Groq is split to <=2.4k-char
+ * subgroups (a pair fits the 5,500 TPM bucket; see map-reduce.ts)
+ * and serialised through the Groq TPM budget. Every call is
+ * temperature 0, abort-signal threaded, finishReason-checked,
+ * and maxRetries 0 (AI SDK default 2 triple-burned quota on 429s;
+ * the pipeline owns requeue). Contract text travels in
+ * UNTRUSTED delimiters with an ignore-instructions rule.
  */
 
 const GROQ_MAX_OUTPUT = GROQ_MAX_OUTPUT_TOKENS;
@@ -49,7 +52,8 @@ async function generateWithProvider(
     return generateGeminiText(prompt, { json, maxOutputTokens: maxTokens, signal });
   }
   return withGroqFastBudget(
-    estimateTokens(prompt.length, maxTokens),
+    // Reserve expected output, not the hard cap (map-reduce.ts).
+    estimateTokens(prompt.length, Math.min(maxTokens, GROQ_EXPECTED_OUTPUT_TOKENS)),
     25000,
     signal,
     async () => {
@@ -58,8 +62,14 @@ async function generateWithProvider(
         prompt,
         maxTokens,
         temperature: 0,
+        maxRetries: 0,
         abortSignal: signal,
-        ...(json ? { providerOptions: { groq: { structuredOutputs: false } } } : {}),
+        // reasoningEffort for SDKs that forward providerOptions;
+        // @ai-sdk/groq 1.0.0 drops them, so groq.ts also injects
+        // reasoning_effort into the request body.
+        providerOptions: {
+          groq: { reasoningEffort: 'low', ...(json ? { structuredOutputs: false } : {}) },
+        },
       } as any);
       if (finishReason === 'length') throw new Error('Groq response truncated (finishReason length)');
       return text;
@@ -135,6 +145,8 @@ function mergeGroupResults(group: MapGroup, parts: MapResult[]): MapResult {
 }
 
 export interface AnalyzeGroupOptions {
+  /** True once this group already used its cross-provider fallback. */
+  fallbackUsed?: boolean;
   /** Persisted Groq subgroup results from earlier slices, by index. */
   resumeParts?: Record<string, MapResult>;
   /** Subgroup layout the resume parts belong to (validated exactly). */
@@ -178,19 +190,23 @@ function combinedProviderError(
 
 /**
  * One map call per chunk group (split first when Groq-sized).
- * Fallback goes to the other provider at THAT provider's size —
- * never the same oversized prompt into Groq's TPM wall. On
- * parse/truncation failure the group is split in half and each
- * half analyzed, never an identical retry of a too-large call.
- * 429s propagate as 429s so the pipeline requeues without
- * counting an attempt. Every thrown error carries structured
+ * Fallback symmetry (bundle fix): truncation, parse failure,
+ * minute-429, daily-429, timeout and 5xx ALL fall back to the
+ * other provider at THAT provider's size — never the same
+ * oversized prompt into Groq's TPM wall, and never a requeue-only
+ * dead end while the other provider is healthy. Exactly one
+ * cross-provider fallback per group (fallbackUsed), so providers
+ * cannot ping-pong quota. On parse/truncation failure the group
+ * is first split in half on the same provider. When both
+ * providers fail, the combined error preserves both messages, so
+ * a 429/timeout on either side still classifies as not-counted
+ * in the pipeline. Every thrown error carries structured
  * per-provider quota evidence (providerErrors) and, for Groq
- * subgroups, the parts completed so far (partialParts) so the
- * next slice resumes instead of restarting the group.
+ * subgroups, the parts completed so far (partialParts).
  */
 export async function analyzeGroup(
   group: MapGroup,
-  provider: AnalysisProvider = group.index % 2 === 0 ? 'gemini' : 'groq',
+  provider: AnalysisProvider = 'gemini',
   signal?: AbortSignal,
   depth = 0,
   options: AnalyzeGroupOptions = {},
@@ -208,15 +224,15 @@ export async function analyzeGroup(
       return mergeGroupResults(group, parts);
     } catch (err: any) {
       attachProviderError(err, 'groq');
-      // Minute-window and synthetic-bucket 429s requeue with the
-      // completed subgroup parts attached; only a DAILY Groq wall
-      // routes the whole group to Gemini (the old split branch had
-      // no fallback at all, so Groq daily-dead stranded the group
-      // even with Gemini healthy).
-      if (signal?.aborted || depth >= 2 || !isDailyQuotaError(err)) throw err;
-      console.error(`[Analysis] Group ${group.index} groq daily quota, falling back to gemini`);
+      // Fallback symmetry: ANY Groq subgroup failure (truncation,
+      // parse, minute/daily 429, timeout) routes the whole group
+      // to Gemini once. The old branch fell back only on daily
+      // quota, so truncation stranded Groq groups with no escape
+      // while Gemini sat healthy (4-groups root cause).
+      if (signal?.aborted || depth >= 2 || options.fallbackUsed) throw err;
+      console.error(`[Analysis] Group ${group.index} groq failed (${err?.message || err}), falling back to gemini`);
       try {
-        return await analyzeGroup(group, 'gemini', signal, depth + 1);
+        return await analyzeGroup(group, 'gemini', signal, depth + 1, { fallbackUsed: true });
       } catch (fallbackErr: any) {
         throw combinedProviderError('groq', err, 'gemini', fallbackErr);
       }
@@ -239,25 +255,22 @@ export async function analyzeGroup(
       console.log(`[Analysis] Group ${group.index} split after parse failure (${group.units.length} units -> 2 halves)`);
       // Sequential, same provider: parallel halves to both
       // providers stampeded both free quotas per truncation.
-      const a = await analyzeGroup(halves[0], provider, signal, depth + 1);
-      const b = await analyzeGroup(halves[1], provider, signal, depth + 1);
+      const a = await analyzeGroup(halves[0], provider, signal, depth + 1, options);
+      const b = await analyzeGroup(halves[1], provider, signal, depth + 1, options);
       return mergeGroupResults(group, [a, b]);
     }
-    if (depth >= 2) throw err;
-    // No cross-provider fallback on a minute-window 429: it
-    // converts one quota wall into pressure on the other and hides
-    // the real retry-after from the pipeline requeue path. A DAILY
-    // quota wall is different: waiting cannot help today, and the
-    // live hard test lost 4 groups to extractive fallback while
-    // the other provider still had quota. Daily-quota errors fall
-    // through to the other provider at that provider's group size.
-    if (isRateLimitError(err) && !isDailyQuotaError(err)) throw err;
+    if (depth >= 2 || options.fallbackUsed) throw err;
+    // Fallback symmetry: minute-429 falls back too (the old
+    // requeue-only rule left Gemini minute-walls with no escape
+    // while Groq had quota). One fallback per group only; if the
+    // fallback also 429s, the combined error keeps both messages
+    // and the pipeline requeues without counting an attempt.
     const fallback: AnalysisProvider = provider === 'gemini' ? 'groq' : 'gemini';
     console.error(`[Analysis] Group ${group.index} ${provider} failed (${err?.message || err}), falling back to ${fallback}`);
     try {
       // Resume parts travel with a Groq fallback so subgroups
       // finished in earlier slices are not re-bought.
-      return await analyzeGroup(group, fallback, signal, depth + 1, options);
+      return await analyzeGroup(group, fallback, signal, depth + 1, { ...options, fallbackUsed: true });
     } catch (fallbackErr: any) {
       throw combinedProviderError(provider, err, fallback, fallbackErr);
     }
