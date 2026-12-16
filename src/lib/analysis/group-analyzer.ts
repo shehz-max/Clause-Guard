@@ -23,8 +23,8 @@ export type AnalysisProvider = 'gemini' | 'groq';
  * delimiters with an ignore-instructions rule.
  */
 
-const GROQ_MAX_OUTPUT = 1100;
-const GEMINI_MAX_OUTPUT = 1600;
+const GROQ_MAX_OUTPUT = 1600;
+const GEMINI_MAX_OUTPUT = 4000;
 
 async function generateWithProvider(
   provider: AnalysisProvider,
@@ -147,7 +147,7 @@ export async function analyzeGroup(
   } catch (err: any) {
     if (signal?.aborted) throw err;
     const isParse = /no JSON|truncat|unexpected|parse/i.test(String(err?.message || err));
-    if (isParse && group.units.length >= 2 && depth < 4) {
+    if (isParse && group.units.length >= 2 && depth < 2) {
       const mid = Math.ceil(group.units.length / 2);
       const halves: MapGroup[] = [group.units.slice(0, mid), group.units.slice(mid)].map((units) => ({
         index: group.index,
@@ -156,13 +156,17 @@ export async function analyzeGroup(
         chars: units.reduce((n, u) => n + u.text.length, 0),
       }));
       console.log(`[Analysis] Group ${group.index} split after parse failure (${group.units.length} units -> 2 halves)`);
-      const [a, b] = await Promise.all([
-        analyzeGroup(halves[0], provider, signal, depth + 1),
-        analyzeGroup(halves[1], provider === 'gemini' ? 'groq' : 'gemini', signal, depth + 1),
-      ]);
+      // Sequential, same provider: parallel halves to both
+      // providers stampeded both free quotas per truncation.
+      const a = await analyzeGroup(halves[0], provider, signal, depth + 1);
+      const b = await analyzeGroup(halves[1], provider, signal, depth + 1);
       return mergeGroupResults(group, [a, b]);
     }
     if (depth >= 2) throw err;
+    // No cross-provider fallback on 429: it converts one quota
+    // wall into pressure on the other and hides the real
+    // retry-after from the pipeline requeue path.
+    if (isRateLimitError(err)) throw err;
     const fallback: AnalysisProvider = provider === 'gemini' ? 'groq' : 'gemini';
     console.error(`[Analysis] Group ${group.index} ${provider} failed (${err?.message || err}), falling back to ${fallback}`);
     try {

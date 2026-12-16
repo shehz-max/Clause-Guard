@@ -34,8 +34,12 @@ export async function generateGeminiText(
       // Deterministic gates/analysis: temperature 0 everywhere
       // (brutal-test fix; only Ask set it before).
       temperature: 0,
+      // 2.5 Flash thinks by default and thinking tokens count
+      // against maxOutputTokens: dense group JSON deterministically
+      // truncated at MAX_TOKENS, multiplying calls via parse-splits.
+      thinkingConfig: { thinkingBudget: 0 },
       ...(options.json ? { responseMimeType: 'application/json' } : {}),
-    },
+    } as any,
   })
   // Real abort: a timed-out call must stop burning quota.
   const result = await model.generateContent(prompt, { signal: options.signal } as any)

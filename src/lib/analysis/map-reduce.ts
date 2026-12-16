@@ -58,8 +58,8 @@ export interface MapResult {
 // turned a 14-page contract into 11 sequential LLM calls; at 18k it
 // is 3 calls, run in parallel (pipeline.ts). Coverage is unchanged:
 // every chunk is still partitioned exactly once.
-export const MAP_GROUP_MAX_CHARS = 18000;
-export const MAP_GROUP_MAX_UNITS = 12;
+export const MAP_GROUP_MAX_CHARS = 12000;
+export const MAP_GROUP_MAX_UNITS = 8;
 
 /**
  * Provider routing sized to TPM (brutal-test fix): one 18k-char
@@ -69,7 +69,7 @@ export const MAP_GROUP_MAX_UNITS = 12;
  * (~2.25k input + prompt + capped output fits one Groq minute),
  * and Groq calls are serialised/paced in group-analyzer.ts.
  */
-export const GROQ_GROUP_MAX_CHARS = 9000;
+export const GROQ_GROUP_MAX_CHARS = 6000;
 
 /** Split a group into provider-sized sub-groups, preserving every
  *  character and chunk id (oversized units are text-sliced). */

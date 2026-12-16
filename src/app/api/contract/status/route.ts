@@ -95,7 +95,7 @@ export async function GET(request: Request) {
       if (!lockActive && !backoffActive && Date.now() - lastUpdate > 20000) {
         const origin = new URL(request.url).origin;
         waitUntil(
-          runAnalysisPipeline(id, { origin }).catch((err) => {
+          runAnalysisPipeline(id, { origin, deadlineMs: Date.now() + 55000 }).catch((err) => {
             console.error(`[Analysis] Status re-kick failed for ${id}:`, err);
           }),
         );
