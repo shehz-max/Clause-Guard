@@ -29,10 +29,10 @@ function isClauseHeading(text: string): boolean {
   if (/^\d+[.)]\s+[A-Z]/.test(trimmed)) return true
 
   // ALL CAPS headings (common in legal docs)
-  if (/^[A-Z][A-Z\s]{3,}[A-Z]$/.test(trimmed)) return true
+  if (trimmed.length <= 90 && /^[A-Z][A-Z0-9\s&/(),.'-]{3,}[A-Z0-9)]$/.test(trimmed) && !/[.;]$/.test(trimmed)) return true
 
   // Headings ending with colon
-  if (/^[A-Z][A-Za-z\s]{2,30}:$/.test(trimmed)) return true
+  if (/^[A-Z][A-Za-z\s&/()-]{2,60}:$/.test(trimmed)) return true
 
   return false
 }
@@ -170,7 +170,13 @@ export function chunkDocument(
   for (const span of spans) {
     if (!current) {
       current = { ...span }
-    } else if (span.end - current.start <= targetChars) {
+    } else if (
+      span.end - current.start <= targetChars &&
+      // Never pack distinct titled clauses together: the chunk title
+      // and citation would describe only the first clause while the
+      // text (and answer) could come from a later one.
+      (!span.clauseTitle || !current.clauseTitle || span.clauseTitle === current.clauseTitle)
+    ) {
       current.end = span.end
       current.clauseTitle = current.clauseTitle || span.clauseTitle
     } else {
@@ -187,7 +193,7 @@ export function chunkDocument(
     const last = packed[packed.length - 1]
     const prev = packed[packed.length - 2]
     const lastLength = text.slice(last.start, last.end).trim().length
-    if (lastLength < minChunkChars && last.end - prev.start <= targetChars + minChunkChars) {
+    if (lastLength < minChunkChars && (!last.clauseTitle || !prev.clauseTitle || last.clauseTitle === prev.clauseTitle) && last.end - prev.start <= targetChars + minChunkChars) {
       prev.end = last.end
       packed.pop()
     }

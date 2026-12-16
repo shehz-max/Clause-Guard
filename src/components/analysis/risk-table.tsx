@@ -2,6 +2,7 @@ import { AlertCircle, AlertTriangle, Info, ShieldAlert, Lightbulb, Copy, CheckCi
 import { IdentifiedRisk } from "@/lib/analysis/risk-detector";
 import { motion } from "framer-motion";
 import { useState } from "react";
+import { stripMarkdown } from "@/lib/text/markdown";
 
 function risk_type_to_label(type: string): string {
   const labels: Record<string, string> = {
@@ -66,7 +67,7 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
     >
       {/* Header */}
       <button
-        onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
         className="w-full p-4 flex items-center justify-between hover:bg-[#e7f2ea]/50 transition-colors"
       >
         <div className="flex items-center gap-3">
@@ -74,8 +75,8 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
             <MessageSquare className="w-5 h-5 text-[#1e7a44]" />
           </div>
           <div className="text-left">
-            <div className="text-sm font-semibold text-[#1e7a44]">Negotiation Suggestion Available</div>
-            <div className="text-xs text-[#1e7a44]">Click to view replacement clause</div>
+            <div className="text-sm font-semibold text-[#1e7a44]">Draft suggestion available</div>
+            <div className="text-xs text-[#1e7a44]">Draft only. Have counsel review before use.</div>
           </div>
         </div>
         <motion.div
@@ -114,10 +115,10 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <Lightbulb className="w-4 h-4 text-[#9a6206]" />
-                <span className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider">Why This Works</span>
+                <span className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider">Why this draft may help</span>
               </div>
               <p className="text-sm text-[#3d4450] leading-relaxed">
-                {negotiation.explanation}
+                {stripMarkdown(negotiation.explanation)}
               </p>
             </div>
           )}
@@ -125,29 +126,19 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
           {/* Justification */}
           {negotiation.justification && (
             <div className="p-3 bg-white rounded-lg border border-[#e2ded2]">
-              <div className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider mb-2">Legal Justification</div>
+              <div className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider mb-2">Why ask for this change</div>
               <p className="text-sm text-[#3d4450] leading-relaxed">
-                {negotiation.justification}
-              </p>
-            </div>
-          )}
-          
-          {/* Industry Precedent */}
-          {negotiation.industry_precedent && (
-            <div className="p-3 bg-blue-50 rounded-lg border border-blue-100">
-              <div className="text-xs font-semibold text-blue-600 uppercase tracking-wider mb-2">Industry Standard</div>
-              <p className="text-sm text-[#3d4450] leading-relaxed">
-                {negotiation.industry_precedent}
+                {stripMarkdown(negotiation.justification)}
               </p>
             </div>
           )}
           
           {/* What to Say */}
           {negotiation.what_to_say && (
-            <div className="p-4 bg-gradient-to-r from-purple-50 to-indigo-50 rounded-lg border border-purple-200">
+            <div className="p-4 bg-gradient-to-r from-[#f4f2ec] to-white rounded-lg border border-[#e2ded2]">
               <div className="flex items-center gap-2 mb-3">
-                <Send className="w-4 h-4 text-purple-600" />
-                <span className="text-xs font-semibold text-purple-700 uppercase tracking-wider">What to Say</span>
+                <Send className="w-4 h-4 text-[#c8102e]" />
+                <span className="text-xs font-semibold text-[#3d4450] uppercase tracking-wider">What to Say</span>
               </div>
               <p className="text-sm text-[#3d4450] italic leading-relaxed mb-3">
                 "{negotiation.what_to_say}"
@@ -287,7 +278,7 @@ export function RiskTable({ risks, coverageNote }: { risks: any[]; coverageNote?
                     </div>
                     <CopyButton text={risk.recommendation} label="Copy" />
                   </div>
-                  <p className="text-sm text-[#171b22] font-medium">{risk.recommendation}</p>
+                  <p className="text-sm text-[#171b22] font-medium">{stripMarkdown(risk.recommendation || "")}</p>
                 </div>
                 
                 {/* Negotiation Panel */}

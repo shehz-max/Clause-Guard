@@ -4,6 +4,7 @@ import { useChat } from "ai/react";
 import { Send, Bot, User, Loader2, Sparkles, MessageSquare, Copy, MapPin, Hash, AlertCircle, RefreshCw, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { stripMarkdown } from "@/lib/text/markdown";
 
 interface ChunkRef {
   id: string;
@@ -45,6 +46,7 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
   const [latestCitations, setLatestCitations] = useState<CitationTarget[]>([]);
   const [activeCitation, setActiveCitation] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState("");
   const historyLoaded = useRef(false);
 
   const { messages, input, handleInputChange, handleSubmit, isLoading, error, reload, append, setMessages } = useChat({
@@ -135,28 +137,39 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
     const lines = pdf.splitTextToSize(text, 500);
     let y = 48;
     for (const line of lines) { if (y > 790) { pdf.addPage(); y = 48; } pdf.text(line, 48, y); y += 15; }
-    pdf.save(`${documentName.replace(/\.[^.]+$/, "")}-evidence-pack.pdf`);
+    pdf.save(`${documentName.replace(/\.[^.]+$/, "")}-evidence-pack.pdf`); setFeedback("Evidence pack downloaded.");
   };
 
   const copyAnswer = async (id: string, content: string) => {
     try {
-      await navigator.clipboard.writeText(content);
+      await navigator.clipboard.writeText(stripMarkdown(content));
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
-    } catch {}
+    } catch { setFeedback("Copy failed. Select the answer text and copy it manually."); }
   };
 
+  const contractText = chunks.map((c) => `${c.clause_title || ""} ${c.content}`).join(" ").toLowerCase();
   const suggestions = [
-    "What are the termination clauses in this contract?",
-    "What are the payment terms and due dates?",
-    "How is liability limited in this contract?",
-    "What confidentiality obligations apply?",
-  ];
+    [/terminat|expir/, "What does this contract say about termination or expiry?"],
+    [/payment|invoice|fee/, "What does this contract say about payment?"],
+    [/liabil|indemn/, "What does this contract say about liability or indemnity?"],
+    [/confidential|non-disclosure/, "What confidentiality obligations does this contract state?"],
+    [/governing law|jurisdiction/, "What governing law or jurisdiction does this contract state?"],
+    [/renew/, "What does this contract say about renewal?"],
+  ].filter(([pattern]) => (pattern as RegExp).test(contractText)).map(([, q]) => q as string).slice(0, 4);
+  if (suggestions.length === 0) suggestions.push("Summarise the obligations stated in this contract.", "Which dates or notice periods are stated in this contract?");
+
+  const renderInline = (text: string, keyPrefix: string) =>
+    text.split(/(\*\*[^*]+\*\*)/g).map((seg, j) =>
+      seg.startsWith("**") && seg.endsWith("**") && seg.length > 4
+        ? <strong key={`${keyPrefix}-${j}`}>{stripMarkdown(seg.slice(2, -2))}</strong>
+        : <span key={`${keyPrefix}-${j}`}>{stripMarkdown(seg)}</span>
+    );
 
   const renderContent = (messageId: string, content: string) =>
     content.split(/(\[\d+\])/g).map((part, i) => {
       const match = part.match(/\[(\d+)\]/);
-      if (!match) return <span key={i}>{part}</span>;
+      if (!match) return <span key={i}>{renderInline(part, String(i))}</span>;
       const index = parseInt(match[1], 10) - 1;
       const map = citationsByMessage[messageId] || [];
       const target = map.find((c) => c.index === index);
@@ -173,12 +186,12 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
             className={`mx-0.5 px-2 py-0.5 text-xs font-bold rounded-lg transition-all ${
               activeCitation === index ? "bg-[#1e7a44] text-white" : "bg-[#e7f2ea] text-[#1e7a44] hover:bg-[#d7eadd]"
             }`}
-            title={title ? `Source: ${title}` : "View source in document"}
+            aria-label={title ? `View source clause: ${title}` : "View source clause"} title={title ? `Source: ${title}` : "View source in document"}
           >
             {part}
           </button>
           {(title || page || chunk) && (
-            <span className="pointer-events-none absolute z-50 left-0 top-full mt-2 w-72 opacity-0 group-hover:opacity-100 transition-opacity bg-white rounded-2xl shadow-2xl border border-[#e2ded2] p-4 text-left">
+            <span className="pointer-events-none absolute z-50 left-0 top-full mt-2 w-72 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity bg-white rounded-2xl shadow-2xl border border-[#e2ded2] p-4 text-left">
               <span className="block text-sm font-semibold text-[#171b22]">{title || "Source clause"}</span>
               {page ? <span className="block text-xs text-[#5c6470] mt-0.5">Page {page}</span> : null}
               {chunk && (
@@ -202,7 +215,7 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
           </div>
           <div>
             <h3 className="font-bold text-[#171b22] text-lg">Ask this contract</h3>
-            <p className="text-sm text-[#5c6470]">Every answer cites its clause, or refuses. It never guesses.</p>
+            <p className="text-sm text-[#5c6470]">Answers are checked for citations before they are shown, or refused.</p>
           </div>
           {messages.length > 0 && <button onClick={exportEvidencePack} className="ml-auto inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#0a0d12] text-white text-xs font-semibold"><Download className="w-3.5 h-3.5" /> Evidence pack</button>}
           {latestCitations.length > 0 && (
@@ -327,6 +340,7 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
       </div>
 
       <div className="bg-white/80 backdrop-blur-sm border-t border-[#e2ded2]/60 p-6">
+        {feedback && <p className="text-xs text-[#3d4450] text-center mb-3" role="status" aria-live="polite">{feedback}</p>}
         <form onSubmit={handleSubmit} className="relative">
           <input
             value={input}
@@ -346,7 +360,7 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
           </button>
         </form>
         <p className="text-xs text-[#8a919d] text-center mt-3">
-          Hover a citation for its source clause. Click it to jump to the exact text.
+          Select a citation to jump to its source clause.
         </p>
       </div>
     </div>

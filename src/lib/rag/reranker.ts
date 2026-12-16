@@ -49,9 +49,10 @@ Do not explain. No markdown. Just the array.`;
     if (!Array.isArray(topIndices)) return chunks.slice(0, limit);
 
     // Map back to original chunk objects
+    const seen = new Set<number>();
     const reranked = topIndices
-      .map(index => chunks[index])
-      .filter(chunk => !!chunk); // Handle potential Hallucinations of IDs
+      .filter(index => Number.isInteger(index) && index >= 0 && index < chunks.length && !seen.has(index) && seen.add(index))
+      .map(index => chunks[index]);
 
     return reranked.length > 0 ? reranked.slice(0, limit) : chunks.slice(0, limit);
   } catch (error) {
