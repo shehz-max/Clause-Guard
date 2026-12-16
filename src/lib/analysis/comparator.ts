@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { createAdminClient } from '../supabase/server';
 import { ANALYSIS_LIMITS } from './coverage';
@@ -58,8 +59,7 @@ ${chunks.slice(0, ANALYSIS_LIMITS.comparisonChunks).map((c: any) => c.content).j
       model: models.fast,
       prompt: prompt,
     });
-    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    let comparisons = JSON.parse(cleanText) as BestPracticeComparison[];
+    let comparisons = parseLlmJson(text) as BestPracticeComparison[];
     
     if (!Array.isArray(comparisons)) return [];
     

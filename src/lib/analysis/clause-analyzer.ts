@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS } from './coverage';
 
@@ -76,8 +77,7 @@ ${titledChunks.map((c: any) => `TITLE: ${c.clause_title}\nTEXT: ${c.content}\n`)
       model: models.fast,
       prompt: prompt,
     });
-    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    let analyses = JSON.parse(cleanText) as ClauseAnalysis[];
+    let analyses = parseLlmJson(text) as ClauseAnalysis[];
     
     if (!Array.isArray(analyses)) return [];
     

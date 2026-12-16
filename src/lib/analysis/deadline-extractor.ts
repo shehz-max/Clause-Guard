@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS } from './coverage';
 import { validateCitedKeyDates } from '../key-dates';
@@ -51,8 +52,7 @@ ${textContext}
       model: models.fast,
       prompt,
     });
-    const clean = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    const dates = JSON.parse(clean) as KeyDate[];
+    const dates = parseLlmJson(text) as KeyDate[];
     return Array.isArray(dates) ? validateCitedKeyDates(dates, chunks) : [];
   } catch (err) {
     console.error('Error extracting key dates:', err);

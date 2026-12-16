@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS } from './coverage';
 
@@ -38,8 +39,7 @@ ${textContext}
       model: models.fast,
       prompt: prompt,
     });
-    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    const result = JSON.parse(cleanText) as ContractSummary;
+    const result = parseLlmJson(text) as ContractSummary;
     
     // Ensure confidence is present
     if (result.confidence === undefined || result.confidence === null) {

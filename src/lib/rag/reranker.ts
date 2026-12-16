@@ -1,6 +1,7 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
 import { ChunkMatch } from './hybrid-search';
+import { parseLlmJson } from '../llm-json';
 
 /**
  * Stage 2 RAG: Reranker
@@ -43,8 +44,7 @@ Do not explain. No markdown. Just the array.`;
     });
 
     // Parse IDs - be resilient to markdown wrapping
-    const cleanJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    const topIndices: number[] = JSON.parse(cleanJson);
+    const topIndices: number[] = parseLlmJson<number[]>(text);
 
     if (!Array.isArray(topIndices)) return chunks.slice(0, limit);
 

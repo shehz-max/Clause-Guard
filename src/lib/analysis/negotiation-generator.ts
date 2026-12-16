@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS } from './coverage';
 
@@ -80,8 +81,7 @@ ${relevantText}
       prompt: prompt,
     });
     
-    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    let negotiations = JSON.parse(cleanText) as NegotiationSuggestion[];
+    let negotiations = parseLlmJson(text) as NegotiationSuggestion[];
     
     if (!Array.isArray(negotiations)) return risks.map(r => ({ ...r }));
     
@@ -143,8 +143,7 @@ Output as JSON with those 5 keys only. No markdown.`;
       prompt: prompt,
     });
     
-    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    return JSON.parse(cleanText) as NegotiationSuggestion;
+    return parseLlmJson(text) as NegotiationSuggestion;
   } catch (err) {
     console.error('Error generating single negotiation:', err);
     return null;
