@@ -17,11 +17,19 @@ export interface CheckedSection {
 }
 
 export function toCheckedSections(chunks: ChunkMatch[]): CheckedSection[] {
-  return chunks.map((c) => ({
-    clause_title: c.clause_title,
-    page_number: c.page_number ?? null,
-    chunk_index: c.chunk_index,
-  }));
+  const seen = new Set<string>();
+  const sections: CheckedSection[] = [];
+  for (const c of chunks) {
+    const key = `${c.clause_title ?? ''}|${c.page_number ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    sections.push({
+      clause_title: c.clause_title,
+      page_number: c.page_number ?? null,
+      chunk_index: c.chunk_index,
+    });
+  }
+  return sections;
 }
 
 function sectionLabel(section: CheckedSection): string {
