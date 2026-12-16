@@ -15,17 +15,17 @@
 // instead of only its head (termination/liability sit late).
 export const ANALYSIS_LIMITS = {
   /** summarizer: characters of raw text read */
-  summaryChars: 9000,
+  summaryChars: 7000,
   /** risk-detector: keyword-selected chunks read */
-  riskChunks: 10,
+  riskChunks: 8,
   /** clause-analyzer: evenly spaced titled chunks read */
-  clauseChunks: 8,
+  clauseChunks: 6,
   /** comparator: evenly spaced chunks read */
-  comparisonChunks: 6,
+  comparisonChunks: 5,
   /** negotiation-generator: chunks read as context */
   negotiationChunks: 6,
   /** deadline-extractor: characters of date-bearing sentences read */
-  deadlineChars: 9000,
+  deadlineChars: 7000,
 } as const;
 
 /** Pick up to n items spread across the whole list, order preserved. */

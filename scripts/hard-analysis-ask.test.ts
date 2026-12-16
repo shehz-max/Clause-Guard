@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { deterministicRelevantChunks, queryTerms } from '../src/lib/rag/relevance.ts';
 import { lexicalRank } from '../src/lib/rag/relevance.ts';
 import { validateAnswerCitations } from '../src/lib/rag/citations.ts';
+import { makeBudget, runBudgetedStep } from '../src/lib/analysis/retry.ts';
 import { selectEvenly, selectRiskChunks, ANALYSIS_LIMITS } from '../src/lib/analysis/coverage.ts';
 import { retryDelayMs } from '../src/lib/analysis/retry.ts';
 
@@ -78,4 +79,19 @@ test('analysis prompt budgets fit the per-minute token limit', () => {
     + ANALYSIS_LIMITS.comparisonChunks * 800
     + ANALYSIS_LIMITS.deadlineChars) / 4;
   assert.ok(approxTokens < 11000, `sequential input ~${approxTokens} tokens`);
+});
+
+
+test('time-budgeted steps: skip past deadline, no long backoff sleep, hung step times out', async () => {
+  const failed: string[] = [];
+  const budget = makeBudget(100000);
+  const skipped = await runBudgetedStep('risks', async () => [1], [] as number[], budget, failed, () => 99999, async () => {});
+  assert.deepEqual(skipped, []); assert.deepEqual(failed, ['risks']);
+  let attempts = 0; const failed2: string[] = [];
+  const out = await runBudgetedStep('summary', async () => { attempts++; throw new Error('429 try again in 20s'); }, 'fb', budget, failed2, () => 0, async () => { throw new Error('must not sleep'); });
+  assert.equal(out, 'fb'); assert.equal(attempts, 1); assert.deepEqual(failed2, ['summary']);
+  const failed3: string[] = [];
+  const t0 = Date.now();
+  const out3 = await runBudgetedStep('clauses', () => new Promise<string>(() => {}), 'fb', { ...budget, stepTimeoutMs: 50 }, failed3);
+  assert.equal(out3, 'fb'); assert.ok(Date.now() - t0 < 2000); assert.deepEqual(failed3, ['clauses']);
 });
