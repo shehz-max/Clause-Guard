@@ -1,6 +1,7 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
 import { ChunkMatch } from './hybrid-search';
+import { parseLlmJson } from '../llm-json';
 
 export async function evaluateRetrievalRelevance(query: string, chunks: ChunkMatch[]): Promise<ChunkMatch[]> {
   if (!chunks || chunks.length === 0) return [];
@@ -27,8 +28,7 @@ Return exactly a JSON array of booleans indicating relevance, in the same order 
     });
     
     // Clean up potential markdown formatting from LLM response
-    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    const evaluation: boolean[] = JSON.parse(cleanText);
+    const evaluation: boolean[] = parseLlmJson<boolean[]>(text);
     
     if (!Array.isArray(evaluation) || evaluation.length !== chunks.length) {
        // Fail closed: an unverifiable relevance gate means refusal,

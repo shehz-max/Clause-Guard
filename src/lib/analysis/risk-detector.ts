@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS } from './coverage';
 
@@ -94,8 +95,7 @@ ${chunksContext}
       model: models.fast,
       prompt: prompt,
     });
-    const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    let risks = JSON.parse(cleanText) as IdentifiedRisk[];
+    let risks = parseLlmJson(text) as IdentifiedRisk[];
     
     if (!Array.isArray(risks)) return [];
     
