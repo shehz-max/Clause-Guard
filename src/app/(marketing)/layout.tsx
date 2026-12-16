@@ -16,8 +16,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         <a className="logoA" href="/" aria-label="ClauseGuard home"><b aria-hidden="true">§</b>ClauseGuard.</a>
         <nav aria-label="Primary">
           <a href="/#how">How it works</a>
-          <a href="/#product">Product</a>
-          <a href="/trust">Trust</a>
+          <a href="/#trust">Cite or refuse</a>
           <a href="/#faq">FAQ</a>
         </nav>
         <div className="head-right">

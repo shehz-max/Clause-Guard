@@ -32,7 +32,7 @@ export const RATE_LIMITS = {
 const rateLimitStore = new Map<string, RateLimitEntry>();
 
 // Clean up old entries every 5 minutes
-setInterval(() => {
+const cleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const [key, entry] of rateLimitStore.entries()) {
     if (entry.resetTime < now) {
@@ -40,15 +40,19 @@ setInterval(() => {
     }
   }
 }, 5 * 60 * 1000);
+// Never keep a serverless/test process alive for cleanup.
+(cleanupTimer as any)?.unref?.();
 
 export class RateLimitExceededError extends Error {
-  constructor(
-    public retryAfter: number,
-    public limit: number,
-    public windowMs: number
-  ) {
+  retryAfter: number;
+  limit: number;
+  windowMs: number;
+  constructor(retryAfter: number, limit: number, windowMs: number) {
     super(`Rate limit exceeded. Try again in ${retryAfter} seconds.`);
     this.name = 'RateLimitExceededError';
+    this.retryAfter = retryAfter;
+    this.limit = limit;
+    this.windowMs = windowMs;
   }
 }
 

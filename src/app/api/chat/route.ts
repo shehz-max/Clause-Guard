@@ -251,7 +251,8 @@ export async function GET(req: Request) {
       .from('chat_messages')
       .select('id, role, content, citations, created_at')
       .eq('document_id', documentId)
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .limit(200);
 
     if (error) {
       // citations column not applied yet (migration 010): history still
@@ -260,7 +261,8 @@ export async function GET(req: Request) {
         .from('chat_messages')
         .select('id, role, content, created_at')
         .eq('document_id', documentId)
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: true })
+        .limit(200);
       messages = fallback.data as typeof messages;
       error = fallback.error;
     }

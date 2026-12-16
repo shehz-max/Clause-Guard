@@ -14,7 +14,6 @@ const DATA: Record<
     stamp: string;
     a: string;
     v: React.ReactNode;
-    note: React.ReactNode;
     refuse: boolean;
   }
 > = {
@@ -27,15 +26,7 @@ const DATA: Record<
     a: "Sixty (60) days’ prior written notice.",
     v: (
       <>
-        Fees up to the effective date remain payable. <b>Verify in §7.2 above</b> — the
-        governing words are highlighted.
-      </>
-    ),
-    note: (
-      <>
-        sixty days —
-        <br />
-        fees still due
+Fees remain payable to the effective date. <b>Highlighted in §7.2.</b>
       </>
     ),
     refuse: false,
@@ -49,15 +40,7 @@ const DATA: Record<
     a: "Capped at three months of fees.",
     v: (
       <>
-        Confidentiality breaches sit outside the cap. <b>Verify in §8.1 above</b> — the
-        governing words are highlighted.
-      </>
-    ),
-    note: (
-      <>
-        cap = 3 months’
-        <br />
-        fees, not uncapped
+Confidentiality breaches sit outside the cap. <b>Highlighted in §8.1.</b>
       </>
     ),
     refuse: false,
@@ -71,15 +54,7 @@ const DATA: Record<
     a: "The document does not say.",
     v: (
       <>
-        Sections 7 and 8 cover termination and liability only. <b>No answer is invented</b> —
-        that refusal is the feature.
-      </>
-    ),
-    note: (
-      <>
-        not in this
-        <br />
-        agreement
+Sections 7 and 8 contain no non-compete clause. <b>Nothing is invented.</b>
       </>
     ),
     refuse: true,
@@ -87,12 +62,6 @@ const DATA: Record<
 };
 
 const CLAUSES = [
-  {
-    id: "x1",
-    no: "§7.1",
-    title: "Term",
-    body: <>This Agreement begins on the Effective Date and continues until terminated under this Section 7.</>,
-  },
   {
     id: "term",
     no: "§7.2",
@@ -102,17 +71,6 @@ const CLAUSES = [
         Either party may terminate this Agreement for convenience upon{" "}
         <span className="hl">sixty (60) days’ prior written notice</span> to the other party.
         Fees accrued up to the effective date of termination remain payable.
-      </>
-    ),
-  },
-  {
-    id: "x2",
-    no: "§7.3",
-    title: "Termination for cause",
-    body: (
-      <>
-        Either party may terminate immediately upon written notice if the other party materially
-        breaches this Agreement and fails to cure within thirty (30) days.
       </>
     ),
   },
@@ -192,10 +150,8 @@ export function HeroSample() {
           <span className="line"><span className="it">not your memory<span className="dot">.</span></span></span>
         </h1>
         <p className="sub">
-          ClauseGuard is AI contract search for small legal teams and anyone who works with
-          contracts: AI search for legal documents where you upload a PDF or DOCX, ask in plain
-          language, and get the <b>governing clause with its citation</b>, or an honest refusal
-          when the document does not say.
+          <b>AI contract search with citations</b> for small legal teams. Ask a PDF or DOCX
+          in plain language. Get the governing clause, or an honest refusal.
         </p>
         <div className="cta-row">
           <a className="btn btn-red" href="#demo">
@@ -204,19 +160,17 @@ export function HeroSample() {
           <a className="btn btn-ghost" href="#trust">See it refuse</a>
         </div>
         <p className="fine-line">
-          Scripted sample: preset questions, not live AI. Per-client setup. Not legal advice.
+          Scripted sample, not live AI. Per-client setup. Not legal advice.
         </p>
-        <Chips active={active} onPick={play} />
       </div>
 
-      <div className="stage">
+      <div className="stage"><Chips active={active} onPick={play} /><div className="sample-card">
         <section className="doc" id="sample" aria-label="Scripted sample contract with cited answer">
           <div className="doc-head">
             <span className="t">MASTER SERVICES AGREEMENT · EXCERPT</span>
             <span className="sample">SCRIPTED SAMPLE</span>
           </div>
           <div className="doc-body">
-            <div className="margin-note" aria-hidden="true">{d.note}</div>
             {CLAUSES.map((c) => (
               <div
                 key={c.id}
@@ -249,6 +203,7 @@ export function HeroSample() {
           <div className="stamp">{d.stamp}</div>
           <div className="a">{d.a}</div>
           <div className="v">{d.v}</div>
+        </div>
         </div>
       </div>
     </div>
