@@ -30,7 +30,7 @@ const RISK_PATTERNS: RiskPattern[] = [
     title: 'Uncapped or unlimited liability',
     risk_type: 'LIABILITY',
     severity: 'high',
-    pattern: /\b(unlimited liability|liability (is|shall be) unlimited|no cap on (its |the )?liability|liability[^.]{0,60}not (be )?limited|nothing[^.]{0,80}limits?[^.]{0,40}liability)\b/i,
+    pattern: /\b(unlimited liability|liability (is|shall be) unlimited|no cap on (its |the )?liability|liability[^.]{0,40}not (be )?limited in amount|nothing[^.]{0,80}limits?[^.]{0,40}liability)\b/i,
     description: 'The text exposes a party to liability without a stated cap.',
     recommendation: 'Negotiate an aggregate liability cap tied to fees paid.',
     negationIsRisk: true,
@@ -39,7 +39,7 @@ const RISK_PATTERNS: RiskPattern[] = [
     title: 'Broad indemnity obligation',
     risk_type: 'INDEMNIFICATION',
     severity: 'high',
-    pattern: /\bindemnif\w+\b/i,
+    pattern: /\b(shall|must|will|agrees? to|undertakes? to)\s+(fully\s+)?indemnif\w+\b|\bindemnif\w+\s+(the|each|any)\b[^.]{0,80}\b(against|from|for)\b/i,
     description: 'An indemnity obligation appears in this section; check its scope and any cap.',
     recommendation: 'Narrow the indemnity to third-party claims caused by the indemnifying party and cap it.',
   },
@@ -55,7 +55,7 @@ const RISK_PATTERNS: RiskPattern[] = [
     title: 'Termination for convenience',
     risk_type: 'TERMINATION',
     severity: 'medium',
-    pattern: /\bterminat\w+[^.]{0,80}\b(for convenience|without cause|at any time)\b/i,
+    pattern: /\bterminat\w+[^.]{0,80}\b(for convenience|without cause|for any reason)\b/i,
     description: 'A party may terminate without cause; check the notice period and any exit fees.',
     recommendation: 'Confirm notice period, exit fees and transition assistance before signing.',
   },
@@ -95,7 +95,7 @@ const RISK_PATTERNS: RiskPattern[] = [
     title: 'Non-compete or exclusivity',
     risk_type: 'GENERAL',
     severity: 'medium',
-    pattern: /\b(non[- ]compete|shall not compete|exclusiv(e|ity)|must not (provide|supply)[^.]{0,60}competitor)\b/i,
+    pattern: /\b(non[- ]compete|shall not compete|exclusive (supplier|provider|distributor|reseller|services?)|exclusivity (obligation|restriction|period)|must not (provide|supply)[^.]{0,60}competitor)\b/i,
     description: 'A non-compete or exclusivity restriction appears in this section.',
     recommendation: 'Check scope, territory and duration against your other customers.',
     negationIsRisk: true,
@@ -120,7 +120,7 @@ const RISK_PATTERNS: RiskPattern[] = [
     title: 'Data breach notification duty',
     risk_type: 'DATA',
     severity: 'medium',
-    pattern: /\b(personal data breach|security breach|data breach)\b[^.]{0,100}\b(notif|within \d+ hours?)/i,
+    pattern: /\b(personal data breach|security breach|data breach)\b[^.]{0,100}\bwithin (24|48) hours?\b/i,
     description: 'A breach notification duty with a deadline applies.',
     recommendation: 'Confirm your incident process can meet the notification window.',
   },
@@ -136,7 +136,7 @@ const RISK_PATTERNS: RiskPattern[] = [
     title: 'Warranty disclaimer',
     risk_type: 'WARRANTIES',
     severity: 'low',
-    pattern: /\b(as is|disclaims? (all )?warrant|no warrant\w+ (is|are) (given|made))\b/i,
+    pattern: /\b((services?|software|platform|deliverables?) (is|are) provided .as is.|disclaims? (all )?warrant|no warrant\w+ (is|are) (given|made))\b/i,
     description: 'Warranties are disclaimed in this section.',
     recommendation: 'Check what service levels or remedies remain if the service fails.',
     negationIsRisk: true,
@@ -214,6 +214,7 @@ export function isNegatedMatch(sentence: string, matchIndex: number): boolean {
 /** Extractive risks for one group: pattern hits with exact quotes. */
 export function extractiveRisks(group: MapGroup): any[] {
   const risks: any[] = [];
+  const groupText = group.units.map((u) => u.text).join(' ');
   const seen = new Set<string>();
   for (const unit of group.units) {
     for (const sentence of sentencesOf(unit.text)) {
@@ -227,9 +228,21 @@ export function extractiveRisks(group: MapGroup): any[] {
         // the same section states an aggregate cap.
         if (
           rule.title.startsWith('Uncapped') &&
-          /\b(aggregate liability|liability cap|cap(ped)? at|shall not exceed|maximum aggregate|greater of[^.]{0,60}charges)\b/i.test(unit.text) &&
+          /\b(aggregate liability|liability cap|cap(ped)? at|shall not exceed|maximum aggregate|greater of[^.]{0,60}charges)\b/i.test(groupText) &&
           !/\b(unlimited liability|liability (is|shall be) unlimited)\b/i.test(sentence)
         ) continue;
+        // False-positive guards: a capped, negligence-scoped
+        // indemnity, a CPI-capped fee increase and an affiliate-only
+        // assignment are negotiated protections, not the generic
+        // exposure these patterns name.
+        if (rule.title.startsWith('Broad indemnity') &&
+            /\b(capped at|shall not exceed|limited to|only to the extent|caused by (its|the) (negligence|wilful|willful))\b/i.test(sentence) &&
+            !/\b(any and all|all losses|unlimited|uncapped)\b/i.test(sentence)) continue;
+        if (rule.title.startsWith('Price increase') &&
+            /\b(capped at|not exceed|no more than)\b[^.]{0,60}\b(cpi|index|\d+(\.\d+)?\s*%)/i.test(sentence)) continue;
+        if (rule.title.startsWith('Assignment without') &&
+            /\b(affiliate|successor|sale of (its|the) business|internal reorganisation|internal reorganization)\b/i.test(sentence) &&
+            !/\b(any third party|any person|freely)\b/i.test(sentence)) continue;
         // One extractive card per pattern per clause: every
         // "indemnify" sentence in a section is the same generic
         // finding, not a new risk. mergeRisks consolidates the

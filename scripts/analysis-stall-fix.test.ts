@@ -42,9 +42,9 @@ test('stall fix: absolute deadlines at every entry point', () => {
 test('stall fix: no quota stampede routing', () => {
   const pipeline = src('src/lib/analysis/pipeline.ts');
   assert.match(pipeline, /GROUP_CONCURRENCY = 2/);
-  assert.match(pipeline, /analyzeGroup\(group, 'gemini', signal\)/);
+  assert.match(pipeline, /analyzeGroup\(group, group\.index % 2 === 0 \? 'gemini' : 'groq', signal\)/);
   const analyzer = src('src/lib/analysis/group-analyzer.ts');
-  assert.match(analyzer, /No cross-provider fallback on 429/);
+  assert.match(analyzer, /No cross-provider fallback on a minute-window 429/);
   assert.match(analyzer, /GEMINI_MAX_OUTPUT = 4000/);
   assert.match(src('src/lib/gemini.ts'), /thinkingBudget: 0/);
   assert.match(pipeline, /Continuation chain HTTP/);

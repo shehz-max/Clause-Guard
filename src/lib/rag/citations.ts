@@ -133,6 +133,22 @@ export function validateAnswerCitations(
   }
 
   const segments = splitClaimSegments(cleaned);
+  const seenClaims: string[] = [];
+  const claimKey = (segment: string) => segment
+    .replace(/\[\d+\]/g, '')
+    .toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const isRepeatClaim = (segment: string) => {
+    const key = claimKey(segment);
+    if (!key) return true;
+    const words = new Set(key.split(' '));
+    return seenClaims.some((seen) => {
+      if (seen === key || seen.includes(key) || key.includes(seen)) return true;
+      const seenWords = new Set(seen.split(' '));
+      const overlap = [...words].filter((w) => seenWords.has(w)).length;
+      const union = new Set([...words, ...seenWords]).size;
+      return union > 0 && overlap / union >= 0.88;
+    });
+  };
   const uncitedSentences: string[] = [];
   const rejectedSegments: { text: string; reasons: string[] }[] = [];
   const kept: string[] = [];
@@ -163,6 +179,10 @@ export function validateAnswerCitations(
         continue;
       }
     }
+    // Models sometimes restate the same cited sentence twice;
+    // a repeat is not a second fact and must not render twice.
+    if (isRepeatClaim(segment)) continue;
+    seenClaims.push(claimKey(segment));
     kept.push(segment);
   }
 

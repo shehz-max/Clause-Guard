@@ -82,6 +82,18 @@ export async function GET(request: Request) {
       document.error_message = INCOMPLETE_MESSAGE;
     }
 
+    // Completed analysis, lost status write: reconcile immediately
+    // instead of reporting processing (and re-kicking a pipeline
+    // that has nothing left to do).
+    if (document.status === 'processing' && state?.phase === 'complete') {
+      await (supabase.from('documents') as any)
+        .update({ status: 'analyzed', error_message: null })
+        .eq('id', id)
+        .eq('user_id', user.id);
+      document.status = 'analyzed';
+      document.error_message = null;
+    }
+
     // Self-healing: a processing document whose background slice
     // chain went quiet (function killed, chain fetch lost, tab
     // closed mid-backoff) gets re-kicked by the poll itself. The

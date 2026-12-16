@@ -184,6 +184,20 @@ export function verifyGroupFindings(
     const claim = description.length >= 20 ? `${title}. ${description}` : title;
     const verdict = verifyClaim(claim, evidenceText, { minOverlap: 0.3 });
     if (verdict.hardFailures.length > 0) { dropped++; continue; }
+    // False-risk filter: evidence can be real while the risk label
+    // is wrong (standard carve-out called uncapped liability,
+    // exclusive remedy called non-compete, a definition called an
+    // indemnity obligation). Drop the label, keep honest findings.
+    const titleLower = title.toLowerCase();
+    const quoteLower = ev.quote.toLowerCase();
+    const groupHasCap = /\b(aggregate liability|liability cap|shall not exceed|maximum aggregate)\b/i.test(groupText);
+    if (/uncapped|unlimited/.test(titleLower) && groupHasCap &&
+        !/\b(unlimited liability|liability (is|shall be) unlimited)\b/i.test(ev.quote)) { dropped++; continue; }
+    if (/non[- ]compete|exclusiv/.test(titleLower) &&
+        /exclusive (remedy|remedies|licen[cs]e|jurisdiction|right)/i.test(ev.quote) &&
+        !/non[- ]compete|shall not compete|exclusive (supplier|provider|distributor)/i.test(ev.quote)) { dropped++; continue; }
+    if (/indemn/.test(titleLower) && /\bmeans\b/.test(quoteLower) &&
+        !/\b(shall|must|will) indemnif/.test(quoteLower)) { dropped++; continue; }
     const verified = verdict.ok;
     if (!verified) unverified++;
     risks.push({
