@@ -185,7 +185,7 @@ ${promptContext}
 
     // Create Groq model
     const groq = getGroqClient();
-    const model = groq('llama-3.3-70b-versatile');
+    const model = groq('openai/gpt-oss-120b'); // llama-3.3-70b-versatile deprecated on Groq (404)
 
     console.log(`[AI Copilot] Step 2: Starting LLM stream...`);
     

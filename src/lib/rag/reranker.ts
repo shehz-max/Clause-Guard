@@ -38,7 +38,7 @@ Do not explain. No markdown. Just the array.`;
 
   try {
     const { text } = await generateText({
-      model: models.fast, // llama-3.1-8b-instant
+      model: models.fast,
       prompt,
     });
 

@@ -1,6 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!)
+const genAI = new GoogleGenerativeAI((process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY)!)
 
 // ONE embedding model + ONE dimension everywhere (documents, queries,
 // knowledge base). Mixing models/dimensions makes cosine scores

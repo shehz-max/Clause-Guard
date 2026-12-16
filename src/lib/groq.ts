@@ -5,7 +5,11 @@ const groq = createGroq({
 })
 
 // Default model for generation
-export const DEFAULT_MODEL = 'llama-3.1-8b-instant'
+// Groq deprecated the Llama 3.1/3.3 chat models on this account
+// (verified 16 Dec 2026: both return HTTP 404, key itself works).
+// gpt-oss models are the verified replacements.
+export const DEFAULT_MODEL = 'openai/gpt-oss-20b'
+export const QUALITY_MODEL = 'openai/gpt-oss-120b'
 
 // Groq client for AI SDK
 export const groqClient = groq(DEFAULT_MODEL)
@@ -13,9 +17,9 @@ export const groqClient = groq(DEFAULT_MODEL)
 // Model configurations for different tasks
 export const models = {
   // Fast model for simple tasks
-  fast: groq('llama-3.1-8b-instant'),
+  fast: groq(DEFAULT_MODEL),
   // Better quality for analysis
-  quality: groq('llama-3.3-70b-versatile'),
+  quality: groq(QUALITY_MODEL),
   // Default balanced option
   default: groq(DEFAULT_MODEL),
 }
