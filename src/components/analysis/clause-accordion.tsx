@@ -161,7 +161,7 @@ function ComparisonCard({ comparison }: { comparison: any }) {
           <div className="text-xs text-[#8a919d] mb-2 font-medium uppercase tracking-wider">Your Contract</div>
           <p className="text-sm text-[#3d4450]">{comparison.contract_stance}</p>
         </div>
-        <div className="p-4 bg-gradient-to-br from-[#e7f2ea] to-[#fdf0f2] rounded-xl border border-[#e7f2ea]">
+        <div className="p-4 bg-[#faf8f2] rounded-xl border border-[#e7f2ea]">
           <div className="text-xs text-[#1e7a44] mb-2 font-medium uppercase tracking-wider">Internal checklist</div>
           <p className="text-sm text-[#3d4450]">{comparison.best_practice}</p>
           {comparison.source_title && (
@@ -189,7 +189,7 @@ export function ClauseAccordion({
         <section>
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-[#faf8f2] border border-blue-200 flex items-center justify-center">
                 <Scale className="w-5 h-5 text-blue-600" />
               </div>
               <div>
@@ -220,7 +220,7 @@ export function ClauseAccordion({
       <section>
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#f4f2ec] to-white border border-[#e2ded2] flex items-center justify-center">
+            <div className="w-11 h-11 rounded-xl bg-[#faf8f2] border border-[#e2ded2] flex items-center justify-center">
               <FileText className="w-5 h-5 text-[#c8102e]" />
             </div>
             <div>

@@ -126,7 +126,7 @@ export function FileDropzone() {
                   <motion.div 
                     whileHover={{ scale: 1.1, y: -5 }}
                     whileTap={{ scale: 0.95 }}
-                    className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#fdf0f2] to-white border border-[#e5b6bd] flex items-center justify-center mb-6 shadow-lg"
+                    className="w-20 h-20 rounded-2xl bg-[#faf8f2] border border-[#e5b6bd] flex items-center justify-center mb-6 shadow-lg"
                   >
                     <UploadCloud className="w-9 h-9 text-[#c8102e]" strokeWidth={1.5} />
                   </motion.div>
@@ -157,7 +157,7 @@ export function FileDropzone() {
                  transition={{ duration: 0.3 }}
                  className="flex flex-col items-center w-full"
                >
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#fdf0f2] to-white border border-[#e5b6bd] flex items-center justify-center mb-6">
+                  <div className="w-16 h-16 rounded-2xl bg-[#faf8f2] border border-[#e5b6bd] flex items-center justify-center mb-6">
                     <File className="w-7 h-7 text-[#1e7a44]" />
                   </div>
                   <h3 className="text-xl font-semibold text-[#171b22] mb-1 truncate max-w-[300px]">{file.name}</h3>
@@ -180,7 +180,7 @@ export function FileDropzone() {
                     </button>
                     <button 
                       onClick={(e) => { e.stopPropagation(); processUpload(); }}
-                      className="bg-gradient-to-b from-[#d91536] to-[#b30e2a] text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-[#c8102e]/25 flex items-center gap-2"
+                      className="bg-[#c8102e] text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-lg shadow-[#c8102e]/25 flex items-center gap-2"
                     >
                       <span>Start Analysis</span>
                       <ArrowRight className="w-4 h-4" />
@@ -207,7 +207,7 @@ export function FileDropzone() {
             {status === "analyzing" && (
                <motion.div key="analyzing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center">
                   <div className="w-16 h-16 mb-6 relative">
-                    <div className="absolute inset-0 bg-gradient-to-br from-[#e7f2ea] to-[#e7f2ea] rounded-full" />
+                    <div className="absolute inset-0 bg-[#faf8f2] rounded-full" />
                     <div className="absolute inset-0 border-4 border-[#e7f2ea] rounded-full" />
                     <motion.div 
                       className="absolute inset-0 border-4 border-t-[#c8102e] border-r-transparent border-b-transparent border-l-transparent rounded-full"

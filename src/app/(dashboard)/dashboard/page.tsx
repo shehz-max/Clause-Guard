@@ -78,19 +78,17 @@ export default async function DashboardPage({
     { id: "attention", label: "Needs attention" },
   ];
 
-  const stats = [
-    { label: "Contracts in workspace", value: docs.length, sub: docs.length === 1 ? "1 contract in this workspace" : "In this workspace only" },
-    { label: "Ready to search", value: ready, sub: processing ? `${processing} still processing` : ready ? "All contracts processed" : "No contract is ready yet" },
-    { label: "Needs attention", value: attention, sub: attention ? "Open the contract to retry analysis" : "Nothing flagged" },
-  ];
 
   return (
     <div className="max-w-6xl mx-auto pb-12">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-4xl md:text-[42px] leading-[1.08] text-[#171b22]">Your contracts.</h1>
-          <p className="text-[#5c6470] mt-2 max-w-xl">
-            Ready to search. Every answer cites its clause, or refuses honestly.
+          <h1 className="text-3xl leading-[1.1] text-[#171b22]">Your contracts</h1>
+          <p className="text-sm text-[#5c6470] mt-1.5">
+            {docs.length} {docs.length === 1 ? "contract" : "contracts"} · {ready} ready
+            {processing ? ` · ${processing} processing` : ""}
+            {attention ? ` · ${attention} needs attention` : ""}
+            {scorecard.questions ? ` · ${scorecard.questions} questions asked${scorecard.citationCoverage !== null ? `, ${scorecard.citationCoverage}% cited` : ""}` : ""}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -107,25 +105,6 @@ export default async function DashboardPage({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        {stats.map((s) => (
-          <div key={s.label} className="cg-card p-5">
-            <p className="text-sm text-[#5c6470]">{s.label}</p>
-            <p className="cg-serif text-[38px] leading-[1.1] mt-2 text-[#171b22]">{s.value}</p>
-            <p className="text-sm text-[#5c6470] mt-1">{s.sub}</p>
-          </div>
-        ))}
-      </div>
-
-      <section className="cg-card p-5 mb-6" aria-label="Workspace quality scorecard">
-        <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl text-[#171b22]">Quality scorecard</h2><p className="text-sm text-[#5c6470]">Measured workspace activity, not an accuracy claim. Golden-question test: not recorded yet.</p></div><span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#f7ecd4] text-[#9a6206] h-fit">Golden test pending</span></div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-5 text-sm">
-          <div><p className="text-[#5c6470]">Questions</p><p className="cg-serif text-3xl">{scorecard.questions}</p></div>
-          <div><p className="text-[#5c6470]">Citation coverage</p><p className="cg-serif text-3xl">{scorecard.citationCoverage === null ? "—" : `${scorecard.citationCoverage}%`}</p></div>
-          <div><p className="text-[#5c6470]">Refusal rate</p><p className="cg-serif text-3xl">{scorecard.refusalRate === null ? "—" : `${scorecard.refusalRate}%`}</p></div>
-          <div><p className="text-[#5c6470]">Cited answers</p><p className="cg-serif text-3xl">{scorecard.citedAnswers}</p></div>
-        </div>
-      </section>
       <div className="flex flex-wrap gap-2 mb-4" aria-label="Filter contracts">
         {filters.map((f) => (
           <Link
@@ -148,10 +127,9 @@ export default async function DashboardPage({
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
-        <div className="cg-card overflow-hidden">
+      <div className="cg-card overflow-hidden">
           {filtered.length === 0 ? (
-            <div className="text-center py-16 px-6">
+            <div className="text-center py-12 px-6">
               <div className="w-14 h-14 bg-[#f4f2ec] rounded-full flex items-center justify-center mx-auto mb-5">
                 <FileText className="w-6 h-6 text-[#8a919d]" />
               </div>
@@ -218,40 +196,6 @@ export default async function DashboardPage({
           )}
         </div>
 
-        <aside className="cg-card p-5">
-          <h2 className="text-xl text-[#171b22]">Recent activity</h2>
-          <p className="text-sm text-[#5c6470] mt-1 mb-4">Most recently uploaded contracts and their current status.</p>
-          {docs.length === 0 ? (
-            <p className="text-sm text-[#5c6470]">
-              Nothing yet. Upload a contract and its processing status will show here.
-            </p>
-          ) : (
-            <ul className="space-y-4">
-              {docs.slice(0, 5).map((d) => {
-                const pill = statusPill(d.status);
-                return (
-                  <li key={d.id} className="flex gap-3 text-sm">
-                    <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${pill.dot}`} />
-                    <span>
-                      <span className="text-[#171b22]">
-                        {d.status === "analyzed"
-                          ? `${d.filename} finished processing and is ready to search.`
-                          : ["failed", "error"].includes(d.status)
-                            ? `${d.filename} could not be processed.`
-                            : `${d.filename} is processing.`}
-                      </span>
-                      <span className="block text-xs text-[#8a919d] mt-0.5">{when(d.created_at)}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <Link href="/upload" className="cg-btn cg-btn-ghost sm mt-5">
-            Upload a contract <ArrowRight className="arr w-4 h-4" />
-          </Link>
-        </aside>
-      </div>
     </div>
   );
 }

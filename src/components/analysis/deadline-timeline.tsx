@@ -201,7 +201,7 @@ export function DeadlineTimeline({ keyDates }: { keyDates: any[] }) {
       <div className="p-6 border-b border-[#e2ded2]">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#e7f2ea] to-[#e7f2ea] border border-[#e7f2ea] flex items-center justify-center text-[#1e7a44]">
+            <div className="w-12 h-12 rounded-xl bg-[#faf8f2] border border-[#e7f2ea] flex items-center justify-center text-[#1e7a44]">
               <Calendar className="w-6 h-6" />
             </div>
             <div>
