@@ -58,7 +58,7 @@ export async function POST(req: Request) {
 
     const origin = new URL(req.url).origin;
     waitUntil(
-      runAnalysisPipeline(documentId, mode === 'full' ? { origin, reset: true } : { origin, retryFailedOnly: true }).catch((err) => {
+      runAnalysisPipeline(documentId, mode === 'full' ? { origin, reset: true, deadlineMs: Date.now() + 55000 } : { origin, retryFailedOnly: true, deadlineMs: Date.now() + 55000 }).catch((err) => {
         console.error(`[Analysis] Background analysis failed for ${documentId}:`, err);
       }),
     );

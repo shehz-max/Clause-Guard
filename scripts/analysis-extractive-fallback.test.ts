@@ -57,7 +57,7 @@ test('analysis generation routes Gemini+Groq in parallel, extractive fallback re
   assert.ok(gemini.includes("GENERATION_MODEL = 'gemini-2.5-flash'"));
   assert.ok(!gemini.includes('gemini-1.5-flash\','));
   const pipeline = readFileSync(new URL('../src/lib/analysis/pipeline.ts', import.meta.url), 'utf8');
-  assert.ok(pipeline.includes("group.index % 2 === 0 ? 'gemini' : 'groq'"));
+  assert.ok(pipeline.includes("analyzeGroup(group, 'gemini', signal)"));
   assert.ok(!pipeline.includes('MIN_CALL_GAP_MS'));
   assert.ok(pipeline.includes('extractiveGroupResult(group)'));
   assert.ok(!pipeline.includes('risks: [],\n              clauses: [],'));

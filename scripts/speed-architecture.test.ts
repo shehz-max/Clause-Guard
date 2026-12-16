@@ -14,7 +14,7 @@ test('hard-contract size doc is a handful of groups, not 11 sequential calls', (
     chunk(i, `${i + 1}. Clause`, `${i + 1}. Clause. ` + 'Obligation text here. '.repeat(55)));
   const groups = groupChunks(chunks as any);
   assert.ok(groups.length <= 4, `expected <=4 groups, got ${groups.length}`);
-  assert.equal(MAP_GROUP_MAX_CHARS, 18000);
+  assert.equal(MAP_GROUP_MAX_CHARS, 12000);
   // Coverage unchanged: every chunk partitioned exactly once.
   assert.equal(new Set(groups.flatMap((g) => g.chunkIds)).size, 31);
 });
@@ -37,7 +37,7 @@ test('extractive preview flags real exposures with exact quotes, provisionally',
 
 test('pipeline is parallel, unpaced, progressive and column-pruned', () => {
   const src = readFileSync(new URL('../src/lib/analysis/pipeline.ts', import.meta.url), 'utf8');
-  assert.match(src, /GROUP_CONCURRENCY = 4/);
+  assert.match(src, /GROUP_CONCURRENCY = 2/);
   assert.match(src, /Promise\.allSettled/);
   assert.doesNotMatch(src, /MIN_CALL_GAP_MS/);
   assert.match(src, /extractiveGroupResult\(g, true\)/); // instant preview seed

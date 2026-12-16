@@ -356,7 +356,7 @@ export async function POST(request: NextRequest) {
     // chained through /api/analyze/continue; this first slice only
     // needs the origin to chain from.
     waitUntil(
-      runAnalysisPipeline(documentId, { origin: new URL(request.url).origin }).catch(err => {
+      runAnalysisPipeline(documentId, { origin: new URL(request.url).origin, deadlineMs: uploadStartedAt + 55000 }).catch(err => {
         console.error(`Background analysis failed for ${documentId}:`, err);
       })
     );

@@ -22,11 +22,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const origin = new URL(req.url).origin;
-  const delay = Math.min(Math.max(Number(delayMs) || 0, 0), 45000);
+  const delay = Math.min(Math.max(Number(delayMs) || 0, 0), 20000);
+  const requestStart = Date.now();
   waitUntil(
     (async () => {
       if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-      return runAnalysisPipeline(documentId, { origin });
+      // Absolute deadline: delay slept inside waitUntil counts
+      // toward maxDuration=60; pipeline must not grant itself a
+      // fresh 50s after it (kill mid-wave, progress lost).
+      return runAnalysisPipeline(documentId, { origin, deadlineMs: requestStart + 55000 });
     })().catch((err) => {
       console.error(`[Analysis] Continuation slice failed for ${documentId}:`, err);
     }),

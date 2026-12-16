@@ -51,14 +51,15 @@ export { retryDelayMs } from './retry';
  *   exactly what was reviewed.
  */
 
-const SLICE_BUDGET_MS = 50000;
+const SLICE_BUDGET_MS = 45000;
 const MIN_GROUP_WINDOW_MS = 8000;
 const GROUP_CALL_TIMEOUT_MS = 45000;
 // Speed architecture: groups run in parallel waves, no artificial
 // pacing gap. The old sequential loop + 7-8s gap made a 14-page
 // contract take 8-10 minutes; 3 groups in one parallel wave is
 // one LLM latency (~5-15s). Provider 429s requeue only that group.
-const GROUP_CONCURRENCY = 4;
+const GROUP_CONCURRENCY = 2;
+const MAX_RATE_LIMIT_SLICES = 6;
 const MAX_GROUP_ATTEMPTS = 3;
 const MAX_REDUCE_ATTEMPTS = 3;
 const MAX_SLICES = 60;
@@ -73,6 +74,8 @@ interface AnalysisState {
   failed_groups: number[];
   reduce_attempts: number;
   slices: number;
+  rate_limit_slices?: number;
+  last_error?: string | null;
   last_call_at: number;
   next_attempt_at: number;
   lock_until: number;
@@ -135,7 +138,7 @@ function resolveOrigin(explicit?: string | null): string | null {
 async function chainNextSlice(documentId: string, origin: string | null, delayMs = 0): Promise<void> {
   if (!origin) return;
   try {
-    await fetch(`${origin}/api/analyze/continue`, {
+    const res = await fetch(`${origin}/api/analyze/continue`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -144,6 +147,7 @@ async function chainNextSlice(documentId: string, origin: string | null, delayMs
       body: JSON.stringify({ documentId, delayMs }),
       signal: AbortSignal.timeout(8000),
     });
+    if (!res.ok) console.error(`[Analysis] Continuation chain HTTP ${res.status} for ${documentId} (poll will re-kick)`);
   } catch (err) {
     // Non-fatal: the status poll re-kicks stale processing docs.
     console.error('[Analysis] Continuation chain failed (poll will re-kick):', err);
@@ -406,9 +410,10 @@ export async function runAnalysisPipeline(
       await sleep(wait);
     } else {
       state.lock_until = 0;
+      state.slices = Math.max(0, state.slices - 1);
       await saveProgress();
       await releaseClaim();
-      await chainNextSlice(documentId, origin, Math.min(wait, 45000));
+      await chainNextSlice(documentId, origin, Math.min(wait, 20000));
       return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
     }
   }
@@ -444,14 +449,15 @@ export async function runAnalysisPipeline(
       const outcomes = await Promise.allSettled(
         wave.map((group) =>
           withTimeout(
-            (signal) => analyzeGroup(group, group.index % 2 === 0 ? 'gemini' : 'groq', signal),
-            Math.min(GROUP_CALL_TIMEOUT_MS, Math.max(5000, deadlineMs - Date.now() - 4000)),
+            (signal) => analyzeGroup(group, 'gemini', signal),
+            Math.min(GROUP_CALL_TIMEOUT_MS, Math.max(5000, deadlineMs - Date.now() - 8000)),
             `group_${group.index}`,
           ),
         ),
       );
 
       let rateLimited = false;
+      const rateLimitErrors: any[] = [];
       outcomes.forEach((outcome, i) => {
         const group = wave[i];
         if (outcome.status === 'fulfilled') {
@@ -472,7 +478,7 @@ export async function runAnalysisPipeline(
           : (state.attempts[String(group.index)] || 0) + 1;
         state.attempts[String(group.index)] = attempts;
         console.error(`[Analysis] Group ${group.index} attempt ${attempts}${rateLimitedErr ? ' (rate limited, not counted)' : ''} failed: ${err?.message || err}`);
-        if (rateLimitedErr) rateLimited = true;
+        if (rateLimitedErr) { rateLimited = true; rateLimitErrors.push(err); }
         if (!rateLimitedErr && attempts >= MAX_GROUP_ATTEMPTS) {
           // Exhausted: honest extractive result (not empty, not
           // provisional), recorded as failed, other groups continue.
@@ -495,14 +501,33 @@ export async function runAnalysisPipeline(
       await saveProgress();
 
       if (rateLimited && finished().size < groups.length) {
-        // Provider minute-window: back off once, chain with delay,
-        // do not burn the slice retrying into the same window.
-        const wait = Math.max(15000, retryDelayMs(new Error('429 rate limit'), 0));
+        // Bounded 429 requeue: use the provider's REAL retry-after
+        // (the old code discarded it and always waited 15s), and
+        // terminate degraded after MAX_RATE_LIMIT_SLICES or on a
+        // daily-quota wall instead of looping to MAX_SLICES
+        // (60 slices = 25-50min stuck at 5/31 live).
+        state.rate_limit_slices = (state.rate_limit_slices || 0) + 1;
+        const realWait = Math.max(...rateLimitErrors.map((e) => retryDelayMs(e, 0)), 15000);
+        const dailyQuota = rateLimitErrors.some((e) =>
+          /per day|daily|RPD|TPD|requests per day|tokens per day/i.test(String(e?.message || e))) || realWait > 600000;
+        state.last_error = String(rateLimitErrors[0]?.message || 'rate limited').slice(0, 500);
+        if (dailyQuota || state.rate_limit_slices >= MAX_RATE_LIMIT_SLICES) {
+          console.error(`[Analysis] Rate-limit wall (${dailyQuota ? 'daily quota' : `${state.rate_limit_slices} slices`}); completing remaining groups extractive/degraded.`);
+          for (const g of groups) {
+            if (finished().has(g.index)) continue;
+            state.failed_groups = [...new Set([...state.failed_groups, g.index])];
+            state.results = [...state.results.filter((r) => r.group_index !== g.index), extractiveGroupResult(g)];
+          }
+          state.next_attempt_at = 0;
+          await saveProgress();
+          break;
+        }
+        const wait = Math.min(realWait, 120000);
         state.next_attempt_at = Date.now() + wait;
         state.lock_until = 0;
         await saveProgress();
         await releaseClaim();
-      await chainNextSlice(documentId, origin, Math.min(wait, 45000));
+        await chainNextSlice(documentId, origin, Math.min(wait, 20000));
         return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
       }
     }
@@ -539,7 +564,7 @@ export async function runAnalysisPipeline(
       // Reduce calls in parallel (was 3 sequential + pacing gap).
       // Each has a deterministic fallback, so one failure never
       // requeues the whole reduce phase.
-      const reduceTimeout = Math.min(40000, Math.max(5000, deadlineMs - Date.now() - 4000));
+      const reduceTimeout = Math.min(40000, Math.max(5000, deadlineMs - Date.now() - 8000));
       const [summaryRes, comparisonsRes, negotiationRes] = await Promise.allSettled([
         withTimeout(
           (signal) => reduceSummary(points, risks.map((r: any) => r.title), signal),
