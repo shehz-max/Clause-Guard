@@ -16,16 +16,34 @@ export interface ParsedPDF {
   }
 }
 
+export const PDF_UNREADABLE_MESSAGE =
+  'We could not read this PDF. It may be corrupted or use an unsupported format. Please re-export it as a standard text-based PDF and try again.'
+export const PDF_PASSWORD_MESSAGE =
+  'This PDF is password protected. Please upload an unencrypted copy.'
+
+/**
+ * pdf-parse bundles an old pdf.js that ignores Buffer.byteOffset and reads
+ * from the start of Node's shared Buffer pool, which surfaces as
+ * "bad XRef entry" on perfectly valid small PDFs. Always hand it a fresh,
+ * zero-offset Uint8Array copy. Also tolerate leading junk before the
+ * %PDF header (allowed by the PDF spec within the first 1024 bytes).
+ */
+export function toPdfBytes(buffer: Buffer): Uint8Array {
+  const headerOffset = buffer.subarray(0, 1024).indexOf('%PDF')
+  const start = headerOffset > 0 ? headerOffset : 0
+  return new Uint8Array(buffer.subarray(start))
+}
+
 export async function parsePDF(buffer: Buffer): Promise<ParsedPDF> {
   try {
-    const data = await pdfParse(buffer, {
+    const data = await pdfParse(toPdfBytes(buffer) as any, {
       // Extract text from each page separately
       pagerender: function(pageData: any) {
         return pageData.getTextContent()
           .then(function(textContent: any) {
             let lastY = null
             let text = ''
-            
+
             for (const item of textContent.items) {
               if (lastY !== item.transform[5] && lastY !== null) {
                 text += '\n'
@@ -33,7 +51,7 @@ export async function parsePDF(buffer: Buffer): Promise<ParsedPDF> {
               text += item.str
               lastY = item.transform[5]
             }
-            
+
             return text
           })
       },
@@ -41,10 +59,10 @@ export async function parsePDF(buffer: Buffer): Promise<ParsedPDF> {
 
     // Extract individual pages
     const pages: { text: string; pageNumber: number }[] = []
-    
+
     // Re-parse to get individual page content
     const pageTexts = data.text.split(/\f/) // Form feed character separates pages
-    
+
     for (let i = 0; i < data.numpages; i++) {
       const pageText = pageTexts[i] || ''
       pages.push({
@@ -69,20 +87,16 @@ export async function parsePDF(buffer: Buffer): Promise<ParsedPDF> {
       },
     }
   } catch (error) {
-    if (error instanceof Error) {
-      if (error.message.includes('Invalid PDF')) {
-        throw new Error('The file appears to be corrupted or not a valid PDF')
-      }
-      if (error.message.includes('password')) {
-        throw new Error('The PDF is password protected. Please provide an unencrypted PDF')
-      }
+    // Never leak raw parser errors (e.g. "bad XRef entry") to users.
+    const message = error instanceof Error ? error.message : ''
+    if (/password|encrypted/i.test(message)) {
+      throw new Error(PDF_PASSWORD_MESSAGE)
     }
-    throw new Error(`Failed to parse PDF: ${error instanceof Error ? error.message : 'Unknown error'}`)
+    throw new Error(PDF_UNREADABLE_MESSAGE)
   }
 }
 
-// Check if buffer is a valid PDF
+// Check if buffer is a valid PDF (header may sit within the first 1024 bytes)
 export function isValidPDF(buffer: Buffer): boolean {
-  // PDF files start with %PDF
-  return buffer.slice(0, 4).toString() === '%PDF'
+  return buffer.subarray(0, 1024).indexOf('%PDF') !== -1
 }
