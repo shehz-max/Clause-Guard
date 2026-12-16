@@ -148,11 +148,12 @@ export async function POST(request: NextRequest) {
     // Generate embeddings for chunks. Failure here must not leave an
     // orphan "processing" document behind.
     const chunkContents = chunks.map(c => c.content)
+    console.log(`Indexing ${safeName}: ${parsedDoc.pageCount} pages, ${extractedText.length} chars, ${chunks.length} chunks`)
     let embeddings: number[][]
     try {
       embeddings = await createEmbeddings(chunkContents)
     } catch (embErr) {
-      console.error('Embedding failed:', embErr)
+      console.error(`Embedding failed for ${chunks.length} chunks:`, embErr instanceof Error ? embErr.message : embErr)
       await (supabase.from('documents') as any).delete().eq('id', documentId)
       return NextResponse.json(
         { error: 'Could not index this contract. Please try again in a moment.' },

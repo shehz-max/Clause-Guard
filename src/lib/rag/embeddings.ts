@@ -11,15 +11,12 @@ export async function createEmbedding(text: string): Promise<number[]> {
   )
 }
 
-// Batch embeddings: one API request per 100 chunks, so a normal
-// contract no longer queues behind a per-chunk rate limiter.
+// Batch embeddings. Quota retry lives per-batch inside
+// generateGeminiEmbeddings; wrapping the whole upload in a retry
+// here would re-embed (and re-bill quota for) batches that already
+// succeeded when a later batch is quota-limited.
 export async function createEmbeddings(texts: string[]): Promise<number[][]> {
-  return withRateLimit(
-    geminiRateLimiter,
-    () => generateGeminiEmbeddings(texts),
-    undefined,
-    3
-  )
+  return generateGeminiEmbeddings(texts)
 }
 
 // Calculate cosine similarity between two embeddings
