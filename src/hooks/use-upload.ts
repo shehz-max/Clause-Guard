@@ -34,8 +34,8 @@ export function useUpload() {
       })
 
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.message || 'Upload failed')
+        const error = await response.json().catch(() => ({}))
+        throw new Error(error.error || 'Upload failed')
       }
 
       const data = await response.json()
@@ -71,10 +71,11 @@ export function useUpload() {
       await new Promise(resolve => setTimeout(resolve, 2000))
 
       try {
-        const response = await fetch(`/api/contracts/${documentId}`)
+        const response = await fetch(`/api/contract/status?id=${documentId}`)
         if (!response.ok) continue
 
-        const data = await response.json()
+        const payload = await response.json()
+        const data = payload.data || {}
 
         if (data.status === 'analyzed') {
           setUploadState({
@@ -87,7 +88,7 @@ export function useUpload() {
         }
 
         if (data.status === 'error') {
-          throw new Error(data.error_message || 'Processing failed')
+          throw new Error(data.error || 'Processing failed')
         }
 
         // Update progress based on status

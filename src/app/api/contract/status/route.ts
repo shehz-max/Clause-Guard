@@ -4,6 +4,8 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireUser, UUID_REGEX } from '@/lib/auth/require-user';
 import { AppError } from '@/lib/errors';
 import { runAnalysisPipeline } from '@/lib/analysis/pipeline';
+import { assessIndexing, INCOMPLETE_MESSAGE } from '@/lib/indexing-gate';
+import { isMissingSchemaError } from '@/lib/auth/require-user';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -20,9 +22,13 @@ export async function GET(request: Request) {
     }
     const supabase = createAdminClient();
 
-    const { data: document, error: docError } = await (supabase
+    const selectDocument = (columns: string) => (supabase
       .from('documents') as any)
-      .select(`
+      .select(columns)
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    const legacyColumns = `
         id,
         filename,
         status,
@@ -36,10 +42,15 @@ export async function GET(request: Request) {
           created_at,
           metadata
         )
-      `)
-      .eq('id', id)
-      .eq('user_id', user.id)
-      .maybeSingle();
+      `;
+    let { data: document, error: docError } = await selectDocument(
+      legacyColumns.replace('error_message,',
+        'error_message, chunk_count, indexed_at, ingestion_warnings,'),
+    );
+    if (docError && isMissingSchemaError(docError)) {
+      // Pre-migration-013 column set.
+      ({ data: document, error: docError } = await selectDocument(legacyColumns));
+    }
 
     if (docError) {
       if (docError.code === 'PGRST116') {
@@ -57,6 +68,19 @@ export async function GET(request: Request) {
       : null;
     const state = analysisRow?.metadata?.state;
     const progressInfo = analysisRow?.metadata?.progress || null;
+
+    // Stale indexing: the upload function was killed mid-index.
+    // Surface an honest error instead of "processing" forever, and
+    // never let analysis treat the fragment as whole.
+    const indexing = assessIndexing(document);
+    if (indexing.state === 'stale-indexing') {
+      await (supabase.from('documents') as any)
+        .update({ status: 'error', error_message: INCOMPLETE_MESSAGE })
+        .eq('id', id)
+        .eq('user_id', user.id);
+      document.status = 'error';
+      document.error_message = INCOMPLETE_MESSAGE;
+    }
 
     // Self-healing: a processing document whose background slice
     // chain went quiet (function killed, chain fetch lost, tab
@@ -94,6 +118,10 @@ export async function GET(request: Request) {
       progressInfo,
       pageCount: document.page_count,
       createdAt: document.created_at,
+      ingestionWarnings: Array.isArray(document.ingestion_warnings)
+        ? document.ingestion_warnings
+        : [],
+      indexing: indexing.state,
       error: ['error','failed'].includes(document.status) ? document.error_message : null,
       analysis: analysisRow && document.status === 'analyzed' ? {
         id: analysisRow.id,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from './upload-limits';
 
 // File validation
 export const uploadFileSchema = z.object({
@@ -11,7 +12,7 @@ export const uploadFileSchema = z.object({
     ),
   fileType: z.enum(['pdf', 'docx', 'doc']),
   fileSize: z.number()
-    .max(50 * 1024 * 1024, 'File size must be less than 50MB')
+    .max(MAX_UPLOAD_BYTES, `File size must be less than ${MAX_UPLOAD_LABEL}`)
 });
 
 // Contract ID validation

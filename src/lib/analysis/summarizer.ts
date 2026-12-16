@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { INJECTION_RULE, wrapUntrusted, timeoutSignal } from '../prompt-guard.ts';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS } from './coverage';
@@ -16,6 +17,8 @@ export async function summarizeContract(fullText: string): Promise<ContractSumma
   const textContext = fullText.slice(0, ANALYSIS_LIMITS.summaryChars);
 
   const prompt = `You are an expert contract lawyer. 
+
+${INJECTION_RULE}
 Analyze this contract and provide a comprehensive summary with high confidence scoring.
 
 For your response, provide:
@@ -31,11 +34,13 @@ Higher confidence (85-99) for: clearly structured contracts, standard clauses, w
 Lower confidence (60-80) for: vague language, missing sections, non-standard structures.
 
 CONTRACT:
-${textContext}
+${wrapUntrusted('CONTRACT', textContext)}
 `;
 
   try {
     const { text } = await generateText({
+      temperature: 0,
+      abortSignal: timeoutSignal(30000).signal,
       model: models.fast,
       prompt: prompt,
       maxTokens: 500,

@@ -25,16 +25,24 @@ export const generativeModel = genAI.getGenerativeModel({
 /** One Gemini generation call; JSON mode when `json` is set. */
 export async function generateGeminiText(
   prompt: string,
-  options: { json?: boolean; maxOutputTokens?: number } = {},
+  options: { json?: boolean; maxOutputTokens?: number; signal?: AbortSignal } = {},
 ): Promise<string> {
   const model = genAI.getGenerativeModel({
     model: GENERATION_MODEL,
     generationConfig: {
       maxOutputTokens: options.maxOutputTokens ?? 1600,
+      // Deterministic gates/analysis: temperature 0 everywhere
+      // (brutal-test fix; only Ask set it before).
+      temperature: 0,
       ...(options.json ? { responseMimeType: 'application/json' } : {}),
     },
   })
-  const result = await model.generateContent(prompt)
+  // Real abort: a timed-out call must stop burning quota.
+  const result = await model.generateContent(prompt, { signal: options.signal } as any)
+  const finishReason = (result.response as any)?.candidates?.[0]?.finishReason
+  if (finishReason === 'MAX_TOKENS') {
+    throw new Error('Gemini response truncated (MAX_TOKENS)')
+  }
   const text = result.response.text()
   if (!text || !text.trim()) throw new Error('Gemini returned empty text')
   return text

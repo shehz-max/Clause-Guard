@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { createAdminClient } from '../supabase/server';
 import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
@@ -9,8 +9,12 @@ import { stripConfidence } from './coverage';
 import { generateNegotiationLanguage } from './negotiation-generator';
 import { calculateRiskScore } from './scorer';
 import { retryDelayMs, withTimeout } from './retry';
+import { evidenceCoverage } from './evidence';
+import { INJECTION_RULE, wrapUntrusted, isRateLimitError } from '../prompt-guard.ts';
+import { verifyClaim } from '../claim-verify.ts';
 import { analyzeGroup, reduceSummary } from './group-analyzer';
 import { extractiveGroupResult } from './extractive';
+import { assessIndexing, INCOMPLETE_MESSAGE } from '../indexing-gate';
 import {
   groupChunks,
   mergeRisks,
@@ -18,8 +22,11 @@ import {
   collectSummaryPoints,
   assembleSummary,
   computeFullCoverage,
+  batchClauseDigest,
+  mergeChecklistComparisons,
   type MapResult,
 } from './map-reduce';
+export { batchClauseDigest, mergeChecklistComparisons, CHECKLIST_DIGEST_BATCH_CHARS } from './map-reduce';
 
 export { retryDelayMs } from './retry';
 
@@ -155,12 +162,27 @@ export async function runAnalysisPipeline(
   const origin = resolveOrigin(options.origin);
   const supabase = createAdminClient();
 
-  const { data: documentData, error: docErr } = await (supabase.from('documents') as any)
-    .select('id, filename, status, page_count')
-    .eq('id', documentId)
-    .single();
-  const doc = documentData as any;
-  if (docErr || !doc) throw new Error(`Document not found: ${docErr?.message || 'Unknown error'}`);
+  let doc: any = null;
+  {
+    const extended = await (supabase.from('documents') as any)
+      .select('id, filename, status, page_count, chunk_count, indexed_at, created_at')
+      .eq('id', documentId)
+      .single();
+    if (!extended.error) {
+      doc = extended.data;
+    } else {
+      // Pre-migration-013 column set.
+      const legacy = await (supabase.from('documents') as any)
+        .select('id, filename, status, page_count, created_at')
+        .eq('id', documentId)
+        .single();
+      if (legacy.error || !legacy.data) {
+        throw new Error(`Document not found: ${legacy.error?.message || extended.error?.message || 'Unknown error'}`);
+      }
+      doc = legacy.data;
+    }
+  }
+  if (!doc) throw new Error('Document not found');
 
   // Column-pruned: select('*') dragged every 1536-float embedding
   // (and the document raw_text) over the wire on every slice.
@@ -179,8 +201,21 @@ export async function runAnalysisPipeline(
     chunks.push(...((data as any[]) || []));
     if (!data || data.length < 1000) break;
   }
-  if (chunkErr || chunks.length === 0) {
-    throw new Error(`Document chunks not found: ${chunkErr?.message || 'No chunks'}`);
+  if (chunkErr) {
+    throw new Error(`Document chunks not found: ${chunkErr.message}`);
+  }
+  // Indexing gate: never analyse a partial/orphan document as if it
+  // were the whole contract (upload killed mid-insert).
+  const indexing = assessIndexing(doc, chunks.length);
+  if (indexing.state === 'indexing') {
+    return { status: 'indexing', complete: false };
+  }
+  if (indexing.state === 'stale-indexing' || indexing.state === 'incomplete') {
+    await markError(supabase, documentId, INCOMPLETE_MESSAGE);
+    return { status: 'error', complete: false, incomplete: true };
+  }
+  if (chunks.length === 0) {
+    throw new Error('Document chunks not found: No chunks');
   }
 
   const groups = groupChunks(chunks);
@@ -233,6 +268,33 @@ export async function runAnalysisPipeline(
     return { status: 'error', complete: false };
   }
 
+  // Atomic claim (migration 013): compare-and-swap on the document
+  // row, so two slices can never run at once, double-spend provider
+  // quota or overwrite each other's groups. The old lock was
+  // check-then-save inside analyses.metadata — a race. Reset/retry
+  // force-claims, superseding any older slice (its next renew
+  // fails and it stops quietly). Pre-migration, claimAnalysis
+  // returns 'unavailable' and the in-state lock above is the
+  // degraded fallback.
+  const claimToken = randomUUID();
+  const claim = await claimAnalysis(
+    supabase, documentId, claimToken,
+    Boolean(options.reset || options.retryFailedOnly),
+  );
+  if (claim === 'locked') {
+    return { status: 'processing', complete: false, locked: true, progress: progressOf(state, chunks.length) };
+  }
+  const claimHeld = claim === 'held';
+  let claimReleased = false;
+  const releaseClaim = async () => {
+    if (!claimHeld || claimReleased) return;
+    claimReleased = true;
+    await (supabase.from('documents') as any)
+      .update({ analysis_lock_until: new Date(0).toISOString() })
+      .eq('id', documentId)
+      .eq('analysis_lock_token', claimToken);
+  };
+
   state.slices += 1;
   state.lock_until = now + 55000;
   state.updated_at = new Date().toISOString();
@@ -250,6 +312,10 @@ export async function runAnalysisPipeline(
   // overwrite the new run's progress when it next saves.
   const generation = state.started_at;
   const saveProgress = async (finalFields?: Record<string, any>) => {
+    if (claimHeld) {
+      const renewed = await renewAnalysisClaim(supabase, documentId, claimToken);
+      if (!renewed) throw new Error('ANALYSIS_SUPERSEDED');
+    }
     if (row?.id) {
       const { data: current } = await (supabase.from('analyses') as any)
         .select('id, metadata')
@@ -262,12 +328,18 @@ export async function runAnalysisPipeline(
       }
     }
     state.updated_at = new Date().toISOString();
-    const merged = mergeAll(state, chunks);
+    const merged = mergeAll(state, chunks, groups);
+    const completedGroups = groups.filter((g) =>
+      state.results.some((r) => r.group_index === g.index && !r.provisional));
+    const evCoverage = evidenceCoverage(completedGroups.length ? completedGroups : groups);
     const coverage = computeFullCoverage({
       chunks,
       groupsTotal: groups.length,
       completedChunkIds: state.results.filter((r) => !r.provisional).flatMap((r) => r.chunk_ids),
       failedGroups: state.failed_groups.length,
+      evidenceCoveragePercent: evCoverage.coverage_percent,
+      evidenceChars: evCoverage.evidence_chars,
+      sourceChars: evCoverage.source_chars,
     });
     const fields: Record<string, any> = {
       document_id: documentId,
@@ -295,6 +367,18 @@ export async function runAnalysisPipeline(
       },
       ...finalFields,
     };
+    // Upsert on the unique document_id index (migration 012): the
+    // first-insert race between concurrent slices used to crash on
+    // that index. Fall back to update/insert only when the index
+    // is not there yet.
+    const upserted = await (supabase.from('analyses') as any)
+      .upsert(fields, { onConflict: 'document_id' })
+      .select()
+      .single();
+    if (!upserted.error) {
+      row = upserted.data;
+      return row;
+    }
     if (row?.id) {
       const { data, error } = await (supabase.from('analyses') as any)
         .update(fields)
@@ -315,6 +399,7 @@ export async function runAnalysisPipeline(
   };
 
   // Honour a provider backoff recorded by the previous slice.
+  try {
   if (state.next_attempt_at > Date.now()) {
     const wait = state.next_attempt_at - Date.now();
     if (wait <= deadlineMs - Date.now() - MIN_GROUP_WINDOW_MS) {
@@ -322,9 +407,17 @@ export async function runAnalysisPipeline(
     } else {
       state.lock_until = 0;
       await saveProgress();
+      await releaseClaim();
       await chainNextSlice(documentId, origin, Math.min(wait, 45000));
       return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
     }
+  }
+  } catch (error: any) {
+    await releaseClaim();
+    if (String(error?.message || error) === 'ANALYSIS_SUPERSEDED') {
+      return { status: 'processing', complete: false, superseded: true };
+    }
+    throw error;
   }
 
   try {
@@ -351,7 +444,7 @@ export async function runAnalysisPipeline(
       const outcomes = await Promise.allSettled(
         wave.map((group) =>
           withTimeout(
-            () => analyzeGroup(group, group.index % 2 === 0 ? 'gemini' : 'groq'),
+            (signal) => analyzeGroup(group, group.index % 2 === 0 ? 'gemini' : 'groq', signal),
             Math.min(GROUP_CALL_TIMEOUT_MS, Math.max(5000, deadlineMs - Date.now() - 4000)),
             `group_${group.index}`,
           ),
@@ -369,11 +462,18 @@ export async function runAnalysisPipeline(
           return;
         }
         const err: any = outcome.reason;
-        const attempts = (state.attempts[String(group.index)] || 0) + 1;
+        // A 429 is a provider minute-window, not a failed attempt:
+        // it requeues with backoff and never exhausts the group
+        // (three 429s used to permanently fail a group). Slice cap
+        // still bounds total work.
+        const rateLimitedErr = isRateLimit(err);
+        const attempts = rateLimitedErr
+          ? (state.attempts[String(group.index)] || 0)
+          : (state.attempts[String(group.index)] || 0) + 1;
         state.attempts[String(group.index)] = attempts;
-        console.error(`[Analysis] Group ${group.index} attempt ${attempts} failed: ${err?.message || err}`);
-        if (isRateLimit(err)) rateLimited = true;
-        if (attempts >= MAX_GROUP_ATTEMPTS) {
+        console.error(`[Analysis] Group ${group.index} attempt ${attempts}${rateLimitedErr ? ' (rate limited, not counted)' : ''} failed: ${err?.message || err}`);
+        if (rateLimitedErr) rateLimited = true;
+        if (!rateLimitedErr && attempts >= MAX_GROUP_ATTEMPTS) {
           // Exhausted: honest extractive result (not empty, not
           // provisional), recorded as failed, other groups continue.
           state.failed_groups = [...new Set([...state.failed_groups, group.index])];
@@ -401,7 +501,8 @@ export async function runAnalysisPipeline(
         state.next_attempt_at = Date.now() + wait;
         state.lock_until = 0;
         await saveProgress();
-        await chainNextSlice(documentId, origin, Math.min(wait, 45000));
+        await releaseClaim();
+      await chainNextSlice(documentId, origin, Math.min(wait, 45000));
         return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
       }
     }
@@ -423,11 +524,11 @@ export async function runAnalysisPipeline(
         // them into the tail of the map budget (the old failure).
         state.lock_until = 0;
         await saveProgress();
+        await releaseClaim();
         await chainNextSlice(documentId, origin);
         return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
       }
-      state.reduce_attempts += 1;
-      const merged = mergeAll(state, chunks);
+      const merged = mergeAll(state, chunks, groups);
       const points = collectSummaryPoints(state.results);
       let summary = merged.summary;
       let comparisons: any[] = [];
@@ -438,17 +539,32 @@ export async function runAnalysisPipeline(
       // Reduce calls in parallel (was 3 sequential + pacing gap).
       // Each has a deterministic fallback, so one failure never
       // requeues the whole reduce phase.
+      const reduceTimeout = Math.min(40000, Math.max(5000, deadlineMs - Date.now() - 4000));
       const [summaryRes, comparisonsRes, negotiationRes] = await Promise.allSettled([
         withTimeout(
-          () => reduceSummary(points, risks.map((r: any) => r.title)),
-          Math.min(20000, Math.max(5000, deadlineMs - Date.now() - 4000)),
+          (signal) => reduceSummary(points, risks.map((r: any) => r.title), signal),
+          reduceTimeout,
           'reduce_summary',
         ),
-        compareClausesWithChecklist(supabase, merged.clauses),
+        withTimeout(
+          (signal) => compareClausesWithChecklist(supabase, merged.clauses, signal),
+          reduceTimeout,
+          'comparisons',
+        ),
         risks.length > 0
-          ? generateNegotiationLanguage(risks, chunks)
+          ? withTimeout(
+              (signal) => generateNegotiationLanguage(risks, chunks, signal),
+              reduceTimeout,
+              'negotiation',
+            )
           : Promise.resolve(risks),
       ]);
+      // 429s in reduce do not count as a reduce attempt: the
+      // deterministic fallbacks complete the phase degraded and
+      // labelled, instead of looping slices into the same window.
+      const reduceRateLimited = [summaryRes, comparisonsRes, negotiationRes]
+        .some((r) => r.status === 'rejected' && isRateLimit(r.reason));
+      if (!reduceRateLimited) state.reduce_attempts += 1;
       if (summaryRes.status === 'fulfilled') summary = summaryRes.value;
       else { console.error('[Analysis] Reduce summary failed, assembled summary used:', summaryRes.reason?.message); failedSteps.push('reduce_summary'); }
       if (comparisonsRes.status === 'fulfilled') comparisons = comparisonsRes.value;
@@ -459,7 +575,10 @@ export async function runAnalysisPipeline(
       state.phase = 'complete';
       state.lock_until = 0;
       state.next_attempt_at = 0;
-      const { score, risk_level } = calculateRiskScore(risks as any);
+      const { score, risk_level } = calculateRiskScore(risks as any, {
+        degraded: state.failed_groups.length > 0 || failedSteps.length > 0,
+        failedGroups: state.failed_groups.length,
+      });
       const saved = await saveProgress({
         summary,
         risks,
@@ -476,6 +595,7 @@ export async function runAnalysisPipeline(
               ...state.failed_groups.map((g) => `group_${g}`),
               ...failedSteps,
             ],
+            degraded: state.failed_groups.length > 0 || failedSteps.length > 0,
             has_negotiation_language: risks.some((r: any) => r.negotiation),
           },
         })
@@ -486,17 +606,20 @@ export async function runAnalysisPipeline(
         .eq('id', documentId);
       if (statusErr) throw new Error(`Failed to mark document analyzed: ${statusErr.message}`);
       console.log(`[Analysis] Complete for ${documentId}: ${groups.length} groups, ${risks.length} risks, ${merged.clauses.length} clauses, ${merged.key_dates.length} key dates, failed groups ${state.failed_groups.length}`);
+      await releaseClaim();
       return { status: 'analyzed', complete: true, analysis: saved };
     }
 
     // More groups remain: chain the next background slice.
     state.lock_until = 0;
     await saveProgress();
+    await releaseClaim();
     await chainNextSlice(documentId, origin);
     return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
   } catch (error: any) {
     if (String(error?.message || error) === 'ANALYSIS_SUPERSEDED') {
       console.log('[Analysis] Slice superseded by a newer run; stopping quietly.');
+      await releaseClaim();
       return { status: 'processing', complete: false, superseded: true };
     }
     console.error('[Analysis] Slice error:', error);
@@ -507,11 +630,13 @@ export async function runAnalysisPipeline(
       state.lock_until = 0;
       state.next_attempt_at = Date.now() + 15000;
       await saveProgress();
+      await releaseClaim();
       await chainNextSlice(documentId, origin);
     } catch (saveErr) {
       console.error('[Analysis] Could not persist slice error state:', saveErr);
       await markError(supabase, documentId, 'Analysis failed. Your document is saved and Ask still works; please retry analysis.');
     }
+    await releaseClaim();
     return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
   }
 }
@@ -534,7 +659,7 @@ function progressOf(state: AnalysisState, chunksTotal: number) {
   };
 }
 
-function mergeAll(state: AnalysisState, chunks: any[]) {
+function mergeAll(state: AnalysisState, chunks: any[], groups: ReturnType<typeof groupChunks> = []) {
   const risks = stripConfidence(mergeRisks(state.results));
   const clauses = stripConfidence(mergeClauses(state.results, chunks));
   const key_dates = validateCitedKeyDates(
@@ -542,13 +667,78 @@ function mergeAll(state: AnalysisState, chunks: any[]) {
     chunks,
   );
   const points = collectSummaryPoints(state.results);
-  const summary = assembleSummary({ points, risks, clauses, chunks });
-  const { score, risk_level } = calculateRiskScore(risks as any);
+  const provisional = state.results.filter((r) => r.provisional).length;
+  const degraded = state.failed_groups.length > 0 || provisional > 0;
+  const completedGroups = groups.filter((g) =>
+    state.results.some((r) => r.group_index === g.index && !r.provisional));
+  const coveragePercent = groups.length
+    ? evidenceCoverage(completedGroups.length ? completedGroups : groups).coverage_percent
+    : undefined;
+  const summary = assembleSummary({
+    points, risks, clauses, chunks,
+    degraded,
+    failedGroups: state.failed_groups.length,
+    coveragePercent,
+  });
+  const { score, risk_level } = calculateRiskScore(risks as any, {
+    degraded,
+    failedGroups: state.failed_groups.length,
+    coveragePercent,
+  });
   return { risks, clauses, key_dates, summary, score, risk_level, comparisons: [] as any[] };
 }
 
 function isRateLimit(err: any): boolean {
-  return /429|rate limit|try again in/i.test(String(err?.message || err || ''));
+  return isRateLimitError(err);
+}
+
+const ANALYSIS_LOCK_MS = 70000;
+let warnedMissingClaimColumns = false;
+
+function isMissingClaimSchema(error: any): boolean {
+  const code = String(error?.code || '');
+  return code === '42703' || code === 'PGRST204' ||
+    /analysis_lock|column .* does not exist|Could not find the .* column/i.test(String(error?.message || ''));
+}
+
+/** Compare-and-swap claim on the document row. */
+async function claimAnalysis(
+  supabase: any, documentId: string, token: string, force: boolean,
+): Promise<'held' | 'locked' | 'unavailable'> {
+  let query = (supabase.from('documents') as any)
+    .update({
+      analysis_lock_token: token,
+      analysis_lock_until: new Date(Date.now() + ANALYSIS_LOCK_MS).toISOString(),
+    })
+    .eq('id', documentId);
+  if (!force) {
+    query = query.or(
+      `analysis_lock_until.is.null,analysis_lock_until.lt.${new Date().toISOString()}`,
+    );
+  }
+  const { data, error } = await query.select('id');
+  if (error) {
+    if (isMissingClaimSchema(error)) {
+      if (!warnedMissingClaimColumns) {
+        warnedMissingClaimColumns = true;
+        console.error('[Analysis] analysis_lock columns missing (migration 013 not applied); using in-state lock fallback.');
+      }
+      return 'unavailable';
+    }
+    console.error('[Analysis] Claim failed, proceeding with in-state lock:', error);
+    return 'unavailable';
+  }
+  return data && data.length > 0 ? 'held' : 'locked';
+}
+
+async function renewAnalysisClaim(supabase: any, documentId: string, token: string): Promise<boolean> {
+  const { data, error } = await (supabase.from('documents') as any)
+    .update({ analysis_lock_until: new Date(Date.now() + ANALYSIS_LOCK_MS).toISOString() })
+    .eq('id', documentId)
+    .eq('analysis_lock_token', token)
+    .select('id');
+  if (error) return isMissingClaimSchema(error);
+  return Boolean(data && data.length > 0);
 }
 
 async function markError(supabase: any, documentId: string, message: string) {
@@ -558,23 +748,34 @@ async function markError(supabase: any, documentId: string, message: string) {
 }
 
 /**
- * Checklist comparison over the merged clause analyses — which now
- * cover every titled section — instead of a sampled chunk subset.
- * Only comparisons citing a supplied checklist item survive.
+ * Checklist comparison over the merged clause analyses, batched
+ * (brutal-test fix): the digest used to truncate at 6,000 chars,
+ * so late clauses (governing law, notices) were cut and "missing"
+ * verdicts were made blind. The digest is now batched; a topic is
+ * "missing" only if every batch says missing, and aligned/deviant
+ * evidence from any batch wins. Checklist + digest are UNTRUSTED
+ * delimited data (plain_english is second-order model output);
+ * contract_stance is claim-verified against the digest/checklist
+ * or labelled unverified.
  */
-async function compareClausesWithChecklist(supabase: any, clauses: any[]): Promise<any[]> {
+async function compareClausesWithChecklist(supabase: any, clauses: any[], signal?: AbortSignal): Promise<any[]> {
   const { data: bpsData } = await (supabase.from('knowledge_base') as any)
     .select('title, content, metadata')
     .eq('category', 'best_practice')
+    .order('title')
     .limit(5);
   const bps = (bpsData as any[]) || [];
   if (bps.length === 0 || clauses.length === 0) return [];
 
-  const clauseDigest = clauses
-    .map((c) => `${c.clause_title}: ${String(c.plain_english || '').slice(0, 220)}`)
-    .join('\n')
-    .slice(0, 6000);
-  const prompt = `Compare this contract only to the supplied internal checklist items, using the clause-by-clause digest below (it covers every titled section). Do not claim they are industry standards or market practice. Mark a checklist topic "missing" only if no clause in the digest addresses it.
+  const checklistText = bps.map((bp: any) => `${bp.title}: ${bp.content}`).join('\n');
+  const sourceTitles = new Set(bps.map((bp: any) => String(bp.title || '').trim().toLowerCase()));
+  const digestBatches = batchClauseDigest(clauses);
+  const batchResults: any[][] = [];
+
+  for (const clauseDigest of digestBatches) {
+    const prompt = `Compare this contract only to the supplied internal checklist items, using the clause-by-clause digest below (one batch of the titled sections). Do not claim they are industry standards or market practice. Mark a checklist topic "missing" only if no clause in this digest batch addresses it; other batches are checked separately.
+
+${INJECTION_RULE}
 
 For each comparison, provide:
 1. topic: The subject of comparison
@@ -587,34 +788,48 @@ For each comparison, provide:
 Respond as JSON array using exact lowercase keys. Do not output markdown code blocks.
 
 CHECKLIST:
-${bps.map((bp: any) => `${bp.title}: ${bp.content}`).join('\n')}
+${wrapUntrusted('CHECKLIST', checklistText)}
 
 CLAUSE DIGEST:
-${clauseDigest}
+${wrapUntrusted('CONTRACT', clauseDigest)}
 `;
-  let text: string;
-  try {
-    text = await generateGeminiText(prompt, { json: true, maxOutputTokens: 700 });
-  } catch {
-    ({ text } = await generateText({ model: models.fast, prompt, maxTokens: 700 }));
+    let text: string;
+    try {
+      text = await generateGeminiText(prompt, { json: true, maxOutputTokens: 700, signal });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      const result = await generateText({ model: models.fast, prompt, maxTokens: 700, temperature: 0, abortSignal: signal } as any);
+      if (result.finishReason === 'length') throw new Error('Checklist response truncated (finishReason length)');
+      text = result.text;
+    }
+    const comparisons = parseLlmJson<any[]>(text);
+    if (!Array.isArray(comparisons)) continue;
+    batchResults.push(
+      comparisons
+        .filter(
+          (comp) =>
+            comp &&
+            ['aligned', 'deviant', 'missing'].includes(comp.alignment) &&
+            typeof comp.source_title === 'string' &&
+            sourceTitles.has(comp.source_title.trim().toLowerCase()),
+        )
+        .map((comp) => {
+          delete comp.industry_standard;
+          if (!comp.deviation_severity) {
+            comp.deviation_severity =
+              comp.alignment === 'aligned' ? 'minor' : comp.alignment === 'missing' ? 'severe' : 'moderate';
+          }
+          const stanceVerdict = verifyClaim(
+            String(comp.contract_stance || ''),
+            `${clauseDigest} ${checklistText}`,
+            { minOverlap: 0 },
+          );
+          comp.verified = stanceVerdict.hardFailures.length === 0;
+          comp.verification_status = comp.verified ? 'verified' : 'unverified';
+          if (!comp.verified) comp.verification_reasons = stanceVerdict.hardFailures;
+          return comp;
+        }),
+    );
   }
-  const comparisons = parseLlmJson<any[]>(text);
-  if (!Array.isArray(comparisons)) return [];
-  const sourceTitles = new Set(bps.map((bp: any) => String(bp.title || '').trim().toLowerCase()));
-  return comparisons
-    .filter(
-      (comp) =>
-        comp &&
-        ['aligned', 'deviant', 'missing'].includes(comp.alignment) &&
-        typeof comp.source_title === 'string' &&
-        sourceTitles.has(comp.source_title.trim().toLowerCase()),
-    )
-    .map((comp) => {
-      delete comp.industry_standard;
-      if (!comp.deviation_severity) {
-        comp.deviation_severity =
-          comp.alignment === 'aligned' ? 'minor' : comp.alignment === 'missing' ? 'severe' : 'moderate';
-      }
-      return comp;
-    });
+  return mergeChecklistComparisons(batchResults);
 }

@@ -3,12 +3,16 @@ import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { UploadCloud, FileType, CheckCircle, AlertCircle, Loader2, ArrowRight, File, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, MAX_PAGES } from "@/lib/upload-limits";
 
 export function FileDropzone() {
   const [isDragging, setIsDragging] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState<"idle" | "uploading" | "analyzing" | "done" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [openDocumentId, setOpenDocumentId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -38,10 +42,10 @@ export function FileDropzone() {
       setErrorMsg("Only PDF and DOCX files are supported. Older .doc files need saving as .docx first.");
       return;
     }
-    if (selectedFile.size > 10 * 1024 * 1024) {
+    if (selectedFile.size > MAX_UPLOAD_BYTES) {
       setFile(null);
       setStatus("error");
-      setErrorMsg("This file is over the 10 MB limit. Please upload a smaller file.");
+      setErrorMsg(`This file is over the ${MAX_UPLOAD_LABEL} limit. Please upload a smaller file, or split a long contract into parts.`);
       return;
     }
     setFile(selectedFile);
@@ -63,11 +67,33 @@ export function FileDropzone() {
       
       const uploadRes = await fetch("/api/upload", { method: "POST", body: formData });
       const uploadData = await uploadRes.json().catch(() => ({}));
-      
+
+      // Duplicate is not a dead end: offer to open the existing copy.
+      if (uploadRes.status === 409 && uploadData.documentId) {
+        setOpenDocumentId(uploadData.documentId);
+        setNotice(uploadData.error || "This exact contract is already in your workspace.");
+        setWarnings(uploadData.ingestion?.warnings || []);
+        setStatus("done");
+        return;
+      }
       if (!uploadRes.ok) throw new Error(uploadData.error || "Upload failed");
-      
+
       const docId = uploadData.documentId;
-      
+      const ingestionWarnings: string[] = uploadData.ingestion?.warnings || [];
+
+      // Ingestion warnings (scanned pages, skipped parts) must be
+      // seen before we whisk the user away; same for a possible
+      // new-version notice.
+      if (ingestionWarnings.length > 0 || uploadData.possibleVersion) {
+        setWarnings(ingestionWarnings);
+        setNotice(uploadData.possibleVersion
+          ? "Uploaded as a possible new version of an existing filename."
+          : "Uploaded. Please note:");
+        setOpenDocumentId(docId);
+        setStatus("done");
+        return;
+      }
+
       // Upload accepted; analysis runs in the background and the
       // contract page polls real status. No fake completion claim.
       setStatus("done");
@@ -143,7 +169,7 @@ export function FileDropzone() {
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">.PDF</span>
                     <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">.DOCX</span>
-                    <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">Max 10 MB</span>
+                    <span className="text-xs px-3 py-1.5 bg-[#f4f2ec] rounded-full text-[#5c6470] font-medium">Max {MAX_UPLOAD_LABEL} · about {MAX_PAGES} pages</span>
                   </div>
                </motion.div>
             )}
@@ -221,12 +247,32 @@ export function FileDropzone() {
             )}
 
             {status === "done" && (
-               <motion.div key="done" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col items-center">
+               <motion.div key="done" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col items-center max-w-md">
                   <div className="w-16 h-16 bg-[#e7f2ea] rounded-full flex items-center justify-center mb-6 border-2 border-[#e7f2ea]">
                     <CheckCircle className="w-8 h-8 text-[#1e7a44]" />
                   </div>
                   <h3 className="text-xl font-semibold text-[#171b22] mb-2">Uploaded</h3>
-                  <p className="text-[#5c6470] text-sm">Analysis is running. Opening your contract...</p>
+                  {openDocumentId ? (
+                    <>
+                      {notice && <p className="text-[#5c6470] text-sm mb-3">{notice}</p>}
+                      {warnings.length > 0 && (
+                        <div className="mb-5 px-4 py-3 bg-[#fdf6e3] text-[#7a5b00] text-sm rounded-xl border border-amber-200 text-left" role="alert">
+                          <ul className="list-disc pl-5 space-y-1">
+                            {warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      <button
+                        onClick={(e) => { e.stopPropagation(); router.push(`/contract/${openDocumentId}`); }}
+                        className="bg-[#c8102e] text-white font-semibold px-6 py-3 rounded-xl shadow-lg shadow-[#c8102e]/25 flex items-center gap-2"
+                      >
+                        <span>Open contract</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-[#5c6470] text-sm">Analysis is running. Opening your contract...</p>
+                  )}
                </motion.div>
             )}
           </AnimatePresence>

@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { INJECTION_RULE, wrapUntrusted, timeoutSignal } from '../prompt-guard.ts';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS, selectEvenly } from './coverage';
@@ -58,6 +59,8 @@ export async function analyzeClauses(chunks: any[]): Promise<ClauseAnalysis[]> {
 
   const prompt = `Analyze these legal clauses and provide detailed breakdown.
 
+${INJECTION_RULE}
+
 For each clause, return:
 1. clause_title: The name/heading of the clause
 2. plain_english: 1-2 sentence translation of what this clause means in simple terms
@@ -69,11 +72,13 @@ For each clause, return:
 Respond as JSON array. Do not output markdown code blocks.
 
 CLAUSES:
-${titledChunks.map((c: any) => `TITLE: ${c.clause_title}\nTEXT: ${String(c.content || '').slice(0, 900)}\n`).join('---\n')}
+${wrapUntrusted('CONTRACT', titledChunks.map((c: any) => `TITLE: ${c.clause_title}\nTEXT: ${String(c.content || '').slice(0, 900)}\n`).join('---\n'))}
 `;
 
   try {
     const { text } = await generateText({
+      temperature: 0,
+      abortSignal: timeoutSignal(30000).signal,
       model: models.fast,
       prompt: prompt,
       maxTokens: 900,

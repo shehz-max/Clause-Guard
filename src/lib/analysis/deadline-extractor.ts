@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { INJECTION_RULE, wrapUntrusted, timeoutSignal } from '../prompt-guard.ts';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS } from './coverage';
@@ -30,6 +31,8 @@ export async function extractKeyDates(chunks: any[]): Promise<KeyDate[]> {
    if (!textContext) return [];
 
   const prompt = `You are a contract date extraction specialist. 
+
+${INJECTION_RULE}
 Your task is to identify ALL critical dates, deadlines, and time-sensitive obligations mentioned in this contract.
 
 Extract every important date or time reference including:
@@ -53,11 +56,13 @@ For each date, provide a JSON object with EXACTLY these fields:
 Respond ONLY with a valid JSON array. No markdown. No explanation. If no dates are found, output [].
 
 CONTRACT TEXT:
-${textContext}
+${wrapUntrusted('CONTRACT', textContext)}
 `;
 
   try {
     const { text } = await generateText({
+      temperature: 0,
+      abortSignal: timeoutSignal(30000).signal,
       model: models.fast,
       prompt,
     });

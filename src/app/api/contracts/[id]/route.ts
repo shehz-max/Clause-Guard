@@ -30,35 +30,44 @@ export async function DELETE(
       throw new AppError('Contract not found', 'NOT_FOUND', 404);
     }
 
-    // Delete related records first (cascade should handle this, but being explicit)
-    // Delete analyses
-    await supabase
-      .from('analyses')
-      .delete()
-      .eq('document_id', id);
-
-    // Delete chat messages
-    await supabase
-      .from('chat_messages')
-      .delete()
-      .eq('document_id', id);
-
-    // Delete chunks (with embeddings)
-    await supabase
-      .from('chunks')
-      .delete()
-      .eq('document_id', id);
-
-    // Finally delete the document
-    const { error: deleteError } = await (supabase
+    // Atomic delete: one statement on documents, children removed
+    // by ON DELETE CASCADE (chunks/analyses/chat_messages). The old
+    // order deleted children first, so a failed document delete
+    // left a hollow contract behind. Ownership is in the WHERE
+    // clause and the returned row proves something was deleted.
+    const { data: deleted, error: deleteError } = await (supabase
       .from('documents') as any)
       .delete()
       .eq('id', id)
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .select('id');
 
-    if (deleteError) {
+    if (deleteError && String(deleteError.code) === '23503') {
+      // Cascade missing in this database: best-effort explicit
+      // order, checking every step (the old code ignored child
+      // delete errors entirely). Still ownership-scoped via the
+      // lookup above.
+      for (const table of ['analyses', 'chat_messages', 'chunks'] as const) {
+        const { error } = await supabase.from(table).delete().eq('document_id', id);
+        if (error) {
+          console.error(`Delete contract: ${table} delete failed:`, error);
+          throw new AppError('Failed to delete contract', 'DELETE_FAILED', 500);
+        }
+      }
+      const retry = await (supabase.from('documents') as any)
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .select('id');
+      if (retry.error || !retry.data || retry.data.length === 0) {
+        console.error('Delete contract error:', retry.error);
+        throw new AppError('Failed to delete contract', 'DELETE_FAILED', 500);
+      }
+    } else if (deleteError) {
       console.error('Delete contract error:', deleteError);
       throw new AppError('Failed to delete contract', 'DELETE_FAILED', 500);
+    } else if (!deleted || deleted.length === 0) {
+      throw new AppError('Contract not found', 'NOT_FOUND', 404);
     }
 
     console.log(`Contract deleted: ${id} (${document.filename})`);

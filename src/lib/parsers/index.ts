@@ -1,5 +1,7 @@
-import { parsePDF, isValidPDF, ParsedPDF } from './pdf-parser'
-import { parseDOCX, isValidDOCX, ParsedDOCX } from './docx-parser'
+import { parsePDF, isValidPDF } from './pdf-parser.ts'
+import type { ParsedPDF } from './pdf-parser.ts'
+import { parseDOCX, isValidDOCX } from './docx-parser.ts'
+import type { ParsedDOCX } from './docx-parser.ts'
 
 export type { ParsedPDF, ParsedDOCX }
 
@@ -12,6 +14,8 @@ export interface ParsedDocument {
     author?: string
     [key: string]: string | undefined
   }
+  /** Ingestion caveats the UI must surface to the user. */
+  warnings: string[]
   // Raw parsed data for advanced use
   raw: ParsedPDF | ParsedDOCX
 }
@@ -22,7 +26,9 @@ export async function parseDocument(
 ): Promise<ParsedDocument> {
   if (fileType === 'pdf') {
     if (!isValidPDF(buffer)) {
-      throw new Error('Invalid PDF file')
+      throw new Error(detectFileType(buffer) === 'docx'
+        ? 'This file is a DOCX document with a .pdf name. Please rename it to .docx and upload again.'
+        : 'Invalid PDF file. The file content does not match the .pdf extension.')
     }
     
     const parsed = await parsePDF(buffer)
@@ -34,13 +40,18 @@ export async function parseDocument(
         title: parsed.info.title,
         author: parsed.info.author,
       },
+      warnings: [],
       raw: parsed,
     }
   }
-  
+
   if (fileType === 'docx') {
     if (!isValidDOCX(buffer)) {
-      throw new Error('Invalid DOCX file')
+      // Encrypted DOCX / legacy .doc (OLE) gets its precise message
+      // from parseDOCX; a renamed PDF gets named here.
+      if (detectFileType(buffer) === 'pdf') {
+        throw new Error('This file is a PDF document with a .docx name. Please rename it to .pdf and upload again.')
+      }
     }
     
     const parsed = await parseDOCX(buffer)
@@ -52,10 +63,11 @@ export async function parseDocument(
         title: parsed.info.title,
         author: parsed.info.author,
       },
+      warnings: parsed.warnings,
       raw: parsed,
     }
   }
-  
+
   throw new Error(`Unsupported file type: ${fileType}`)
 }
 

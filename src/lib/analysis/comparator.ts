@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { INJECTION_RULE, wrapUntrusted, timeoutSignal } from '../prompt-guard.ts';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { createAdminClient } from '../supabase/server';
@@ -36,6 +37,8 @@ export async function compareWithBestPractices(chunks: any[]): Promise<BestPract
 
   const prompt = `Compare the following contract only to the supplied internal checklist items. Do not claim they are industry standards or market practice.
 
+${INJECTION_RULE}
+
 For each comparison, provide:
 1. topic: The subject of comparison (e.g., "Indemnification Limits")
 2. contract_stance: What the contract actually says
@@ -47,14 +50,16 @@ For each comparison, provide:
 Respond as JSON array using exact lowercase keys. Do not output markdown code blocks.
 
 BEST PRACTICES:
-${bps.map(bp => `${bp.title}: ${bp.content}`).join('\n')}
+${wrapUntrusted('CHECKLIST', bps.map(bp => `${bp.title}: ${bp.content}`).join('\n'))}
 
 CONTRACT EXCERPT:
-${selectEvenly(chunks, ANALYSIS_LIMITS.comparisonChunks).map((c: any) => String(c.content || '').slice(0, 800)).join('\n')}
+${wrapUntrusted('CONTRACT', selectEvenly(chunks, ANALYSIS_LIMITS.comparisonChunks).map((c: any) => String(c.content || '').slice(0, 800)).join('\n'))}
 `;
 
   try {
     const { text } = await generateText({
+      temperature: 0,
+      abortSignal: timeoutSignal(30000).signal,
       model: models.fast,
       prompt: prompt,
       maxTokens: 700,

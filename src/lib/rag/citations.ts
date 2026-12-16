@@ -1,4 +1,6 @@
 import type { ChunkMatch } from './hybrid-search';
+import { verifyClaim, contentStems } from '../claim-verify.ts';
+import { escapeUntrusted } from '../prompt-guard.ts';
 
 export interface CitationMap {
   [citationNumber: string]: ChunkMatch;
@@ -42,8 +44,12 @@ export function toPersistedCitations(map: CitationMap): PersistedCitation[] {
 }
 
 export function formatContextWithCitations(chunks: ChunkMatch[]): string {
+  // Chunk text is counterparty-drafted data: escape forged citation
+  // markers / delimiter breakouts in the prompt copy so an injected
+  // "[1]" inside a clause cannot pre-cite itself. The caller wraps
+  // the whole block in UNTRUSTED delimiters (prompt-guard.ts).
   return chunks.map((chunk, index) => {
-    return `[${index + 1}] Section: ${chunk.clause_title || 'Unknown Section'}\n${chunk.content}`;
+    return `[${index + 1}] Section: ${escapeUntrusted(chunk.clause_title || 'Unknown Section')}\n${escapeUntrusted(chunk.content)}`;
   }).join('\n\n');
 }
 
@@ -53,51 +59,122 @@ export interface CitationValidation {
   citedNumbers: number[];
   invalidNumbers: number[];
   uncitedSentences: string[];
+  /** Cited segments dropped by claim-level verification, with reasons. */
+  rejectedSegments: { text: string; reasons: string[] }[];
+  /** The model correctly refused (rule 5); not a validation failure. */
+  isRefusal: boolean;
+}
+
+export const MODEL_REFUSAL_TEXT = 'This information is not present in the provided contract.';
+
+/**
+ * Split an answer into claim segments. The old splitter required a
+ * capital after a period and exempted sentences under 25 chars, so
+ * one real citation laundered arbitrary extra claims via semicolons,
+ * lowercase next sentences, newline list lines, short fragments
+ * ("Law: Delaware.") and no-period multi-claim answers. Now every
+ * segment — split on . ! ? ; and newlines, any case — must carry
+ * its own citation and pass claim verification, or it is dropped.
+ */
+export function splitClaimSegments(text: string): string[] {
+  const masked = text
+    .replace(/(\d)\.(\d)/g, '$1\u0001$2')
+    .replace(/\b(e\.g|i\.e|U\.S|No|Mr|Ms|Dr)\./g, '$1\u0001');
+  return masked
+    .split(/\n+|(?<=[.!?;])\s+/)
+    .map((part) => part.replace(/\u0001/g, '.').replace(/^\s*[-•*]\s*/, '').trim())
+    .filter(Boolean);
 }
 
 /**
- * Post-generation cite-or-refuse gate. A citation marker is evidence only
- * when it points at a retrieved chunk; invented/out-of-range markers are
- * removed. An answer with no surviving citation is rejected. Uncited
- * factual sentences are DROPPED, not shown: refusing the whole answer
- * because the model added one uncited intro sentence was a false
- * refusal on clauses that plainly exist (hard-test termination).
+ * Post-generation cite-or-refuse gate, now claim-level.
+ *
+ * Form: invented/out-of-range markers are removed; uncited segments
+ * are dropped, never shown (refusing the whole answer because the
+ * model added one uncited intro sentence was a false refusal).
+ * Meaning: when the cited chunks are supplied (the Ask route always
+ * supplies them), each cited segment is verified against its cited
+ * chunk(s) — numbers/dates/parties/negation/party-role/overlap via
+ * claim-verify.ts. A segment that flips USD 500,000 to 50,000, adds
+ * a "not", swaps Customer/Supplier, or cites the wrong chunk for
+ * governing law is dropped; if nothing verified survives, the
+ * answer is invalid and the caller refuses rather than guessing.
+ * The model's own rule-5 refusal is recognised as a refusal, not
+ * a validation failure (it used to cost a retry and read as a
+ * system error).
  */
-export function validateAnswerCitations(text: string, citationCount: number): CitationValidation {
+export function validateAnswerCitations(
+  text: string,
+  citationCount: number,
+  citedChunks?: ChunkMatch[],
+): CitationValidation {
   const invalid = new Set<number>();
-  const cited = new Set<number>();
-  const cleaned = text.replace(/\[(\d+)\]/g, (marker, raw) => {
+  const cleaned = String(text || '').replace(/\[(\d+)\]/g, (marker, raw) => {
     const n = Number(raw);
     if (!Number.isInteger(n) || n < 1 || n > citationCount) {
       invalid.add(n);
-      return "";
+      return '';
     }
-    cited.add(n);
     return marker;
-  }).replace(/[ \t]{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
+  }).replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim();
 
-  // Sentence split that does not break on clause numbers ("20.1"),
-  // decimals or abbreviations ("e.g.").
-  const masked = cleaned.replace(/(\d)\.(\d)/g, "$1\u0001$2").replace(/\b(e\.g|i\.e|U\.S|No|Mr|Ms|Dr)\./g, "$1\u0001");
-  const sentences = masked
-    .split(/(?<=[.!?])\s+(?=[A-Z0-9"\u201c\u2022])/)
-    .map((part) => part.replace(/\u0001/g, ".").trim())
-    .filter(Boolean);
-  const isUncitedClaim = (sentence: string) => {
-    if (/\[\d+\]/.test(sentence)) return false;
-    if (sentence.length < 25 || /^(not in document|i could not|the contract does not state)\b/i.test(sentence)) return false;
-    return /[a-z]{3,}/i.test(sentence);
-  };
-  const uncitedSentences = sentences.filter(isUncitedClaim);
-  const kept = sentences.filter((sentence) => !isUncitedClaim(sentence));
-  const keptText = kept.join(" ").trim();
+  const isRefusalOnly = /^this information is not present in the provided contract\.?$/i.test(cleaned)
+    || /^not in document\b/i.test(cleaned);
+  if (isRefusalOnly) {
+    return {
+      valid: true,
+      text: MODEL_REFUSAL_TEXT,
+      citedNumbers: [],
+      invalidNumbers: [...invalid].sort((a, b) => a - b),
+      uncitedSentences: [],
+      rejectedSegments: [],
+      isRefusal: true,
+    };
+  }
+
+  const segments = splitClaimSegments(cleaned);
+  const uncitedSentences: string[] = [];
+  const rejectedSegments: { text: string; reasons: string[] }[] = [];
+  const kept: string[] = [];
+
+  for (const segment of segments) {
+    const markers = [...segment.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+    if (markers.length === 0) {
+      // No exemption for short fragments: "Law: Delaware." is a claim.
+      if (/[a-z]{2,}/i.test(segment)) uncitedSentences.push(segment);
+      continue;
+    }
+    if (citedChunks && citedChunks.length > 0) {
+      const claimText = segment.replace(/\[\d+\]/g, '').trim();
+      // A bare fragment ("Delaware [1].") is not a verified claim:
+      // require a predicate-sized segment.
+      if (contentStems(claimText).length < 2 || claimText.split(/\s+/).length < 3) {
+        rejectedSegments.push({ text: segment, reasons: ['fragment without a verifiable claim'] });
+        continue;
+      }
+      const evidenceText = markers
+        .map((n) => citedChunks[n - 1])
+        .filter(Boolean)
+        .map((c) => `${c.clause_title || ''}\n${c.content}`)
+        .join('\n');
+      const verdict = verifyClaim(claimText, evidenceText);
+      if (!verdict.ok) {
+        rejectedSegments.push({ text: segment, reasons: verdict.reasons });
+        continue;
+      }
+    }
+    kept.push(segment);
+  }
+
+  const keptText = kept.join(' ').trim();
   const keptCited = new Set([...keptText.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
-
   return {
     valid: keptCited.size > 0,
     text: keptCited.size > 0 ? keptText : cleaned,
     citedNumbers: [...keptCited].sort((a, b) => a - b),
     invalidNumbers: [...invalid].sort((a, b) => a - b),
     uncitedSentences,
+    rejectedSegments,
+    isRefusal: false,
   };
 }

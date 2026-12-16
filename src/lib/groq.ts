@@ -39,3 +39,84 @@ export const GEMINI_RATE_LIMITS = {
   requestsPerMinute: 15,
   requestsPerDay: 1500,
 }
+
+/**
+ * Groq TPM pacing (brutal-test fix). Stated free-tier limit is
+ * 6,000 tokens/minute for the fast model; one old analysis group
+ * alone was ~6.1k tokens and parallel waves multiplied that, so
+ * 429s were structural, not bad luck. Fast-model calls now reserve
+ * estimated tokens (prompt chars/4 + output cap) in a rolling
+ * 60s window: callers either wait for room (analysis groups,
+ * bounded by their abort signal) or fail fast as a synthetic 429
+ * (relevance gates, which have a deterministic fallback) instead
+ * of burning a real request into the wall. In-process only —
+ * across serverless instances the provider 429 + requeue path
+ * (which no longer counts as an attempt) is the backstop.
+ */
+export function estimateTokens(chars: number, maxOutputTokens: number): number {
+  return Math.ceil(chars / 4) + maxOutputTokens;
+}
+
+export class TokenBucket {
+  private calls: { at: number; tokens: number }[] = [];
+  private limitPerMinute: number;
+  private now: () => number;
+  constructor(limitPerMinute: number = 5500, now: () => number = Date.now) {
+    this.limitPerMinute = limitPerMinute;
+    this.now = now;
+  }
+  /** Milliseconds until `tokens` fit the rolling window (0 = now). */
+  waitMs(tokens: number): number {
+    const cutoff = this.now() - 60000;
+    this.calls = this.calls.filter((c) => c.at > cutoff);
+    let used = this.calls.reduce((n, c) => n + c.tokens, 0);
+    if (used + tokens <= this.limitPerMinute) return 0;
+    for (const call of this.calls) {
+      used -= call.tokens;
+      if (used + tokens <= this.limitPerMinute) {
+        return Math.max(0, call.at + 60000 - this.now());
+      }
+    }
+    return 60000;
+  }
+  reserve(tokens: number): void {
+    this.calls.push({ at: this.now(), tokens });
+  }
+}
+
+const groqFastBucket = new TokenBucket(GROQ_RATE_LIMITS.tokensPerMinute - 500);
+let groqFastQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Run a Groq fast-model call inside the TPM budget, serialised so
+ * parallel waves cannot reserve against the same stale window.
+ * Throws a 429-shaped error when the wait exceeds `maxWaitMs`.
+ */
+export async function withGroqFastBudget<T>(
+  estimatedTokens: number,
+  maxWaitMs: number,
+  signal: AbortSignal | undefined,
+  run: () => Promise<T>,
+): Promise<T> {
+  const task = async (): Promise<T> => {
+    const wait = groqFastBucket.waitMs(estimatedTokens);
+    if (wait > maxWaitMs) {
+      throw new Error(`429 rate limit: Groq TPM budget full, retry in ${Math.ceil(wait / 1000)}s`);
+    }
+    if (wait > 0) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, wait);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(new Error('Aborted while waiting for Groq TPM budget'));
+        }, { once: true });
+      });
+    }
+    if (signal?.aborted) throw new Error('Aborted before Groq call');
+    groqFastBucket.reserve(estimatedTokens);
+    return run();
+  };
+  const result = groqFastQueue.then(task, task);
+  groqFastQueue = result.catch(() => undefined);
+  return result;
+}

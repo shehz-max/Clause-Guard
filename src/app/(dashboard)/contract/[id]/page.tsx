@@ -14,15 +14,27 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
   // Column-pruned + paginated: the old select('*, analyses(*),
   // chunks(*)') shipped raw_text and every 1536-float embedding to
   // the browser and silently truncated chunks at 1000 rows.
-  const { data: documentData, error } = await (supabase
+  const selectDocument = (columns: string) => (supabase
     .from('documents') as any)
-    .select('id, filename, file_type, file_size_bytes, page_count, status, error_message, created_at, user_id')
+    .select(columns)
     .eq('id', id)
     .eq('user_id', user.id)
     .maybeSingle();
+  let { data: documentData, error } = await selectDocument(
+    'id, filename, file_type, file_size_bytes, page_count, status, error_message, created_at, user_id, ingestion_warnings'
+  );
+  if (error) {
+    // Pre-migration-013 column set.
+    ({ data: documentData, error } = await selectDocument(
+      'id, filename, file_type, file_size_bytes, page_count, status, error_message, created_at, user_id'
+    ));
+  }
 
   const doc = (documentData as any);
   if (error || !doc) return notFound();
+  const ingestionWarnings: string[] = Array.isArray(doc.ingestion_warnings)
+    ? doc.ingestion_warnings
+    : [];
 
   const { data: analysisRows } = await (supabase.from('analyses') as any)
     .select('*')
@@ -78,12 +90,26 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${ready ? "bg-[#1e7a44]" : failed ? "bg-[#9a6206]" : "bg-[#8a919d] animate-pulse"}`} />
-              {ready ? "Ready to search" : failed ? "Needs attention" : "Processing"}
+              {ready ? "Ready to search" : failed ? "Needs attention" : doc.status === "indexing" ? "Indexing" : "Processing"}
             </span>
           </div>
         </div>
         {analysis && ready ? <ExportButton document={doc} analysis={analysis} /> : null}
       </div>
+
+      {ingestionWarnings.length > 0 && (
+        <div className="mb-6 px-4 py-3 bg-[#fdf6e3] text-[#7a5b00] text-sm rounded-xl border border-amber-200" role="alert">
+          <p className="font-semibold mb-1">Reading this document had caveats:</p>
+          <ul className="list-disc pl-5 space-y-1">
+            {ingestionWarnings.map((warning) => <li key={warning}>{warning}</li>)}
+          </ul>
+        </div>
+      )}
+      {failed && doc.error_message && (
+        <div className="mb-6 px-4 py-3 bg-[#fdf0f2] text-[#c8102e] text-sm rounded-xl border border-red-100" role="alert">
+          {doc.error_message}
+        </div>
+      )}
 
       <ContractTabs document={doc} analysis={analysis} />
     </div>

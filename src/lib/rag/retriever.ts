@@ -3,7 +3,12 @@ import { generateCitationMap, formatContextWithCitations } from './citations';
 import { rerankLegalChunks } from './reranker';
 import { evaluateRetrievalRelevance } from './corrective-rag';
 import { toCheckedSections, type CheckedSection } from './refusal';
-import { deterministicRelevantChunks, lexicalRank, queryTerms } from './relevance';
+import {
+  deterministicRelevantChunks,
+  lexicalRank,
+  titleMatchesQuery,
+  expandCrossReferences,
+} from './relevance';
 import type { ChunkMatch } from './hybrid-search';
 
 export type RagRefusal = 'not_in_document' | null;
@@ -13,8 +18,20 @@ export type RagRefusal = 'not_in_document' | null;
  * The contract is the only source of truth for contract answers.
  * The general knowledge base never supplements a contract answer,
  * and no relevant clause means a typed refusal, never a guess.
+ *
+ * Brutal-test fixes: the title fast path is word-boundary (a
+ * substring hit — term in Termination, late in Related — used to
+ * skip both LLM gates with the wrong clause); selected evidence
+ * is expanded with cross-referenced / definition chunks so
+ * multi-hop questions keep their carve-outs and defined terms;
+ * refusal "sections checked" lists the full retrieved pool that
+ * was screened, not only the reranked subset.
  */
-export async function processRagQuery(query: string, documentId: string) {
+export async function processRagQuery(
+  query: string,
+  documentId: string,
+  options: { signal?: AbortSignal } = {},
+) {
   const initialChunks = await hybridSearchChunks(query, documentId, 15, 0.4, 0.6);
 
   if (initialChunks.length === 0) {
@@ -28,37 +45,33 @@ export async function processRagQuery(query: string, documentId: string) {
     };
   }
 
-  // Speed fast path: when a clause TITLE names the asked topic and
-  // deterministic relevance confirms evidence, the reranker + CRAG
-  // LLM calls add seconds without changing the outcome — skip both.
-  // Ambiguous queries keep the full LLM gate (cite-or-refuse intact).
-  const terms = queryTerms(query);
-  const titleMatch = initialChunks.some((c) =>
-    terms.some((t) => (c.clause_title || '').toLowerCase().includes(t)),
-  );
+  // Speed fast path: when a clause TITLE names the asked topic
+  // (word-boundary) and deterministic relevance confirms evidence,
+  // the reranker + CRAG LLM calls add seconds without changing the
+  // outcome — skip both. Ambiguous queries keep the full LLM gate.
+  const titleMatch = initialChunks.some((c) => titleMatchesQuery(query, c.clause_title));
   const deterministic = titleMatch
     ? deterministicRelevantChunks(query, lexicalRank(query, initialChunks)).slice(0, 5)
     : [];
-  let rerankedChunks;
-  let relevantChunks;
+  let rerankedChunks: ChunkMatch[];
+  let relevantChunks: ChunkMatch[];
   if (deterministic.length > 0) {
     rerankedChunks = deterministic;
-    relevantChunks = deterministic;
+    relevantChunks = expandCrossReferences(deterministic, initialChunks);
   } else {
-    rerankedChunks = await rerankLegalChunks(query, initialChunks, 5);
-    relevantChunks = await evaluateRetrievalRelevance(query, rerankedChunks);
+    rerankedChunks = await rerankLegalChunks(query, initialChunks, 5, options.signal);
+    const gated = await evaluateRetrievalRelevance(query, rerankedChunks, options.signal);
+    relevantChunks = gated.length > 0 ? expandCrossReferences(gated, initialChunks) : gated;
   }
 
   if (relevantChunks.length === 0) {
-    // Refusal shows its work: the sections the gate actually checked
-    // and the nearest retrieved clause (cited as [1] by the caller).
     const closestClause = rerankedChunks[0] ?? initialChunks[0] ?? null;
     return {
       citationMap: closestClause ? generateCitationMap([closestClause]) : {},
       baseChunks: [],
       refusal: 'not_in_document' as RagRefusal,
       promptContext: '',
-      checkedSections: toCheckedSections(rerankedChunks),
+      checkedSections: toCheckedSections(initialChunks),
       closestClause,
     };
   }

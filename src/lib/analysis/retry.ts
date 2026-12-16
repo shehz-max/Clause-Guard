@@ -8,6 +8,10 @@
 // steps are skipped (recorded in failed_steps) once the deadline
 // for starting new work passes. Partial success is saved, never
 // thrown away.
+import { isRateLimitError, timeoutSignal } from '../prompt-guard.ts';
+
+export { isRateLimitError };
+
 export function retryDelayMs(error: any, attempt: number): number {
   const msg = String(error?.message || error || '');
   const stated = msg.match(/try again in ([0-9.]+)s/i) || msg.match(/retry[- ]?after[^0-9]*([0-9.]+)/i);
@@ -33,13 +37,31 @@ export function makeBudget(deadlineMs: number): StepBudget {
   };
 }
 
-export function withTimeout<T>(run: () => Promise<T>, ms: number, name: string): Promise<T> {
-  return Promise.race([
-    run(),
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`Step ${name} timed out after ${ms}ms`)), ms),
-    ),
-  ]);
+/**
+ * Run with a REAL abort timeout. The old Promise.race rejected the
+ * wrapper but left the provider call running and burning quota.
+ * `run` receives an AbortSignal it must pass to the provider call
+ * (generateText abortSignal / Gemini requestOptions.signal);
+ * callers that ignore the signal still get the race rejection,
+ * but every in-scope caller now threads it through.
+ */
+export async function withTimeout<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  ms: number,
+  name: string,
+  parentSignal?: AbortSignal,
+): Promise<T> {
+  const { signal, clear } = timeoutSignal(ms, parentSignal);
+  try {
+    return await Promise.race([
+      run(signal),
+      new Promise<T>((_, reject) => {
+        signal.addEventListener('abort', () => reject(new Error(`Step ${name} timed out after ${ms}ms`)), { once: true });
+      }),
+    ]);
+  } finally {
+    clear();
+  }
 }
 
 /**
@@ -49,7 +71,7 @@ export function withTimeout<T>(run: () => Promise<T>, ms: number, name: string):
  */
 export async function runBudgetedStep<T>(
   name: string,
-  run: () => Promise<T>,
+  run: (signal: AbortSignal) => Promise<T>,
   fallback: T,
   budget: StepBudget,
   failedSteps: string[],
@@ -62,19 +84,29 @@ export async function runBudgetedStep<T>(
     return fallback;
   }
   const started = now();
-  for (let attempt = 0; attempt <= 1; attempt++) {
+  // A 429 is a provider minute-window, not a failed attempt: it
+  // does not consume the step's retry (brutal-test fix — three
+  // 429s used to permanently fail a group). 429 retries are capped
+  // separately so a hard quota wall still terminates.
+  let attempt = 0;
+  let rateLimitRetries = 0;
+  for (;;) {
     try {
       const result = await withTimeout(run, budget.stepTimeoutMs, name);
       console.log(`[Analysis] Step ${name} ok in ${now() - started}ms (attempt ${attempt + 1})`);
       return result;
     } catch (err: any) {
+      const rateLimited = isRateLimitError(err);
       const wait = retryDelayMs(err, attempt);
-      const canRetry =
-        attempt === 0 && wait <= budget.maxRetryWaitMs && now() + wait < budget.startDeadline;
+      const canRetry = wait <= budget.maxRetryWaitMs
+        && now() + wait < budget.startDeadline
+        && (rateLimited ? rateLimitRetries < 3 : attempt === 0);
       console.error(
-        `[Analysis] Step ${name} failed attempt ${attempt + 1} after ${now() - started}ms: ${err?.message || err}${canRetry ? `; retrying in ${wait}ms` : '; giving up'}`,
+        `[Analysis] Step ${name} failed attempt ${attempt + 1}${rateLimited ? ' (rate limited, not counted)' : ''} after ${now() - started}ms: ${err?.message || err}${canRetry ? `; retrying in ${wait}ms` : '; giving up'}`,
       );
       if (!canRetry) break;
+      if (rateLimited) rateLimitRetries++;
+      else attempt++;
       await sleep(wait);
     }
   }

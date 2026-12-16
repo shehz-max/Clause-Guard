@@ -3,6 +3,9 @@ import { waitUntil } from '@vercel/functions';
 import { runAnalysisPipeline } from '../../../lib/analysis/pipeline';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
 import { requireUser, getOwnedDocument, notFoundResponse, UUID_REGEX } from '@/lib/auth/require-user';
+import { assessIndexing, INDEXING_MESSAGE, INCOMPLETE_MESSAGE } from '@/lib/indexing-gate';
+import { createAdminClient } from '@/lib/supabase/server';
+import { checkUserRateLimit, USER_RATE_LIMITS } from '@/lib/rate-limit-db';
 
 export const maxDuration = 60;
 
@@ -33,6 +36,25 @@ export async function POST(req: Request) {
     }
     const owned = await getOwnedDocument(user.id, documentId);
     if (!owned) return notFoundResponse();
+
+    const indexing = assessIndexing(owned);
+    if (indexing.state === 'indexing') {
+      return NextResponse.json({ success: false, error: INDEXING_MESSAGE }, { status: 409 });
+    }
+    if (indexing.state === 'stale-indexing' || indexing.state === 'incomplete') {
+      return NextResponse.json({ success: false, error: INCOMPLETE_MESSAGE }, { status: 409 });
+    }
+
+    const quota = USER_RATE_LIMITS.analyzePerMinute;
+    const result = await checkUserRateLimit(
+      createAdminClient(), user.id, quota.bucket, quota.limit, quota.windowSeconds,
+    );
+    if (!result.allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Try again later.', retryAfter: result.retryAfterSeconds },
+        { status: 429 }
+      );
+    }
 
     const origin = new URL(req.url).origin;
     waitUntil(

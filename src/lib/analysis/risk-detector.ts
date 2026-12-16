@@ -1,4 +1,5 @@
 import { generateText } from 'ai';
+import { INJECTION_RULE, wrapUntrusted, timeoutSignal } from '../prompt-guard.ts';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { ANALYSIS_LIMITS, selectRiskChunks } from './coverage';
@@ -63,6 +64,8 @@ export async function detectRisks(chunks: any[]): Promise<IdentifiedRisk[]> {
    const chunksContext = selectRiskChunks(chunks, ANALYSIS_LIMITS.riskChunks).map((c, i) => `[Chunk ${i}] ${c.clause_title || ''}:\n${String(c.content || '').slice(0, 1000)}\n`).join('---\n');
    
    const prompt = `You are a strict risk management AI with expertise in contract law.
+
+${INJECTION_RULE}
 Review the following contract chunks. Identify any clauses that pose a significant legal or financial risk.
 
 For each risk, provide:
@@ -87,11 +90,13 @@ Focus on risks that:
 - Create privacy/compliance risks
 
 CONTRACT CHUNKS:
-${chunksContext}
+${wrapUntrusted('CONTRACT', chunksContext)}
 `;
 
   try {
     const { text } = await generateText({
+      temperature: 0,
+      abortSignal: timeoutSignal(30000).signal,
       model: models.fast,
       prompt: prompt,
       maxTokens: 900,
