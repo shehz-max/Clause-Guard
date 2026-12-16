@@ -1,7 +1,8 @@
-import { streamText } from 'ai';
+import { generateText } from 'ai';
 import { createGroq } from '@ai-sdk/groq';
 import { processRagQuery } from '../../../lib/rag/retriever';
-import { toPersistedCitations, type PersistedCitation } from '../../../lib/rag/citations';
+import { toPersistedCitations, validateAnswerCitations, type PersistedCitation } from '../../../lib/rag/citations';
+import { stripMarkdown } from '@/lib/text/markdown';
 import { buildRefusalText, type CheckedSection } from '../../../lib/rag/refusal';
 import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
@@ -165,47 +166,56 @@ export async function POST(req: Request) {
       return new Response(`0:${JSON.stringify(refusalText)}\n`, { headers });
     }
 
-    // Build system prompt
-    const systemPrompt = `You are ClauseGuard Copilot, an elite AI legal analyst with deep expertise in contract law, risk assessment, and legal negotiation strategy.
+    // Build system prompt. The excerpts are the only evidence. The
+    // model must not add legal conclusions, market practice, advice or
+    // negotiation language that the contract itself does not contain.
+    const systemPrompt = `You are ClauseGuard, a contract search assistant. You are not a lawyer and you do not provide legal advice.
 
-Your primary goal is to answer the user's questions about their contract accurately and precisely.
-
-CORE GUIDELINES:
-1. ALWAYS ground your answers in the provided DOCUMENT CONTEXT below. Do not hallucinate clauses.
-2. After EVERY sentence that references the document, append the citation bracket e.g. [1], [2]. This is mandatory.
-3. If the context doesn't answer the question, say: "This information is not present in the provided contract."
-4. When asked about risks, provide actionable negotiation language — not just observations.
-5. Use plain English. Your user may not be a lawyer.
-6. Structure your answers with clear headings when the response is long.
-7. Answer only from the DOCUMENT CONTEXT. Never use general legal knowledge as a substitute for a missing clause.
+Answer the latest question using only the numbered DOCUMENT CONTEXT excerpts below.
+Rules:
+1. Every factual sentence must end with a citation marker such as [1] that points to the excerpt supporting that exact sentence.
+2. Do not infer legal effect, enforceability, fairness, market practice or what a party should do. If the excerpts do not state it, do not say it.
+3. Do not use conversation history as evidence about this contract.
+4. Quote or closely paraphrase the excerpt; do not add parties, dates, amounts, duties or exceptions that are absent.
+5. If the excerpts do not answer the question, reply exactly: "This information is not present in the provided contract."
+6. Plain text only. No markdown, headings, bold, italics, tables or bullet markers.
 
 CONTEXT:
 ${promptContext}
 `;
 
-    // Create Groq model
     const groq = getGroqClient();
-    const model = groq('openai/gpt-oss-120b'); // llama-3.3-70b-versatile deprecated on Groq (404)
+    const model = groq('openai/gpt-oss-120b');
 
-    console.log(`[AI Copilot] Step 2: Starting LLM stream...`);
-    
-    // Stream response
-    const result = streamText({
-      model: model,
+    // Generate before responding so citations can be validated. Streaming
+    // an unchecked answer would let phantom citations/legal inference
+    // reach the user before any gate could reject it.
+    const { text } = await generateText({
+      model,
       system: systemPrompt,
-      messages: messages,
-      temperature: 0.1,
-      onFinish: async ({ text }) => {
-        await insertAssistantMessage(
-          supabase, documentId, text, toPersistedCitations(citationMap),
-        );
-      },
+      // Only the latest question is sent: prior assistant text is not
+      // evidence and must not contaminate retrieval-grounded answers.
+      messages: [{ role: 'user', content: userQuery }],
+      temperature: 0,
     });
 
-    console.log(`[AI Copilot] Step 3: Streaming response (${Date.now() - startTime}ms elapsed)`);
-    
-    const citationHeader = citationHeaderValue(toPersistedCitations(citationMap));
-    return result.toDataStreamResponse({ headers: { 'X-Citation-Map': citationHeader } });
+    const validation = validateAnswerCitations(stripMarkdown(text), Object.keys(citationMap).length);
+    const answerText = validation.valid
+      ? validation.text
+      : 'I could not verify a cited answer from this contract, so I will not guess. Please try asking about a specific clause.';
+    const answerCitations = validation.valid
+      ? toPersistedCitations(citationMap).filter((c) => validation.citedNumbers.includes(c.citation_number))
+      : [];
+    await insertAssistantMessage(supabase, documentId, answerText, answerCitations);
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'text/plain; charset=utf-8',
+      ...(validation.valid ? {} : { 'X-Refusal': 'citation_validation_failed' }),
+    };
+    if (answerCitations.length > 0) {
+      headers['X-Citation-Map'] = citationHeaderValue(answerCitations);
+    }
+    return new Response(`0:${JSON.stringify(answerText)}\n`, { headers });
 
   } catch (error: any) {
     console.error('--- Chat API Error Log ---');

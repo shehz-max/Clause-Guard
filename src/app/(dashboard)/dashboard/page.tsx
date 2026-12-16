@@ -79,9 +79,9 @@ export default async function DashboardPage({
   ];
 
   const stats = [
-    { label: "Contracts in workspace", value: docs.length, sub: docs.length === 1 ? "1 contract" : "Your contracts only" },
-    { label: "Ready to search", value: ready, sub: processing ? `${processing} still processing` : "All processed" },
-    { label: "Needs attention", value: attention, sub: attention ? "Processing failed, retry upload" : "Nothing flagged" },
+    { label: "Contracts in workspace", value: docs.length, sub: docs.length === 1 ? "1 contract in this workspace" : "In this workspace only" },
+    { label: "Ready to search", value: ready, sub: processing ? `${processing} still processing` : ready ? "All contracts processed" : "No contract is ready yet" },
+    { label: "Needs attention", value: attention, sub: attention ? "Open the contract to retry analysis" : "Nothing flagged" },
   ];
 
   return (
@@ -126,12 +126,12 @@ export default async function DashboardPage({
           <div><p className="text-[#5c6470]">Cited answers</p><p className="cg-serif text-3xl">{scorecard.citedAnswers}</p></div>
         </div>
       </section>
-      <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter contracts">
+      <div className="flex flex-wrap gap-2 mb-4" aria-label="Filter contracts">
         {filters.map((f) => (
           <Link
             key={f.id}
             href={`/dashboard?${new URLSearchParams({ ...(f.id !== "all" ? { status: f.id } : {}), ...(q ? { q } : {}) }).toString()}`}
-            className={`px-4 py-2 rounded-full text-sm font-medium border transition-all hover:-translate-y-px ${
+            aria-current={status === f.id ? "page" : undefined} className={`px-4 py-2 rounded-full text-sm font-medium border transition-all hover:-translate-y-px ${
               status === f.id
                 ? "bg-[#0a0d12] text-[#f4f2ec] border-[#0a0d12]"
                 : "bg-white text-[#171b22] border-[#d8d3c6] hover:border-[#b9b2a0]"
@@ -220,7 +220,7 @@ export default async function DashboardPage({
 
         <aside className="cg-card p-5">
           <h2 className="text-xl text-[#171b22]">Recent activity</h2>
-          <p className="text-sm text-[#5c6470] mt-1 mb-4">Latest in this workspace.</p>
+          <p className="text-sm text-[#5c6470] mt-1 mb-4">Most recently uploaded contracts and their current status.</p>
           {docs.length === 0 ? (
             <p className="text-sm text-[#5c6470]">
               Nothing yet. Upload a contract and its processing status will show here.

@@ -362,3 +362,14 @@
 @media (prefers-reduced-motion: reduce) {
   .cg-app *, .cg-app *::before, .cg-app *::after { transition: none !important; animation: none !important; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .reveal { opacity: 1 !important; transform: none !important; }
+}
+:focus-visible { outline: 3px solid rgba(200, 16, 46, .55); outline-offset: 2px; }

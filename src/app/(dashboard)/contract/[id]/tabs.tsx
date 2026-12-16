@@ -110,12 +110,12 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
           </div>
           <h3 className="text-xl font-bold text-[#171b22] mb-2">Analysis failed</h3>
           <p className="text-[#5c6470] max-w-sm mx-auto mb-6">
-            {document.error_message || "We could not finish analysing this contract. Your document is saved and Ask still works on its text."}
+            {document.error_message || "We could not finish analyzing this contract. Your document is saved and Ask still works on its text."}
           </p>
           {retryError && <p className="text-[#c8102e] text-sm mb-4" role="alert">{retryError}</p>}
           <button onClick={retryAnalysis} disabled={retrying} className="cg-btn cg-btn-red sm disabled:opacity-60">
             <RefreshCw className={`w-4 h-4 ${retrying ? "animate-spin" : ""}`} />
-            {retrying ? "Re-analysing…" : "Retry analysis"}
+            {retrying ? "Re-analyzing…" : "Retry analysis"}
           </button>
         </>
       ) : (
@@ -135,12 +135,12 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
   return (
     <div className="cg-card overflow-hidden">
       <div className="px-4 sm:px-6 pt-5">
-        <div className="inline-flex max-w-full overflow-x-auto gap-1 p-1 rounded-full bg-[#f4f2ec] border border-[#e2ded2] scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div role="tablist" aria-label="Contract sections" className="inline-flex max-w-full overflow-x-auto gap-1 p-1 rounded-full bg-[#f4f2ec] border border-[#e2ded2] scrollbar-hide [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabs.map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              aria-pressed={activeTab === tab.id}
+              role="tab" aria-selected={activeTab === tab.id}
               className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 text-sm font-semibold whitespace-nowrap rounded-full transition-all hover:-translate-y-px active:scale-[.97] shrink-0 ${
                 activeTab === tab.id
                   ? "bg-[#0a0d12] text-[#f4f2ec] shadow-[0_10px_24px_rgba(10,13,18,.25)]"

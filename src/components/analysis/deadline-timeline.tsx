@@ -70,7 +70,7 @@ function CountdownBadge({ daysRemaining }: { daysRemaining: number }) {
 
 function DateCard({ date, index }: { date: any; index: number }) {
   const cat = categoryConfig[date.category] || categoryConfig.other;
-  const urg = urgencyConfig[date.urgency];
+  const urg = urgencyConfig[date.urgency] || urgencyConfig.low;
   const Icon = cat.icon;
   const daysRemaining = date.type === 'absolute' ? getDaysRemaining(date.date, date.type) : -1;
   
@@ -206,7 +206,7 @@ export function DeadlineTimeline({ keyDates }: { keyDates: any[] }) {
             </div>
             <div>
               <h2 className="text-xl font-bold text-[#171b22]">Key Dates & Deadlines</h2>
-              <p className="text-sm text-[#5c6470]">{keyDates.length} time-sensitive items</p>
+              <p className="text-sm text-[#5c6470]">{keyDates.length} time-sensitive {keyDates.length === 1 ? 'item' : 'items'}</p>
             </div>
           </div>
           
@@ -254,7 +254,7 @@ export function DeadlineTimeline({ keyDates }: { keyDates: any[] }) {
       {/* Footer */}
       <div className="p-4 bg-[#f4f2ec] border-t border-[#e2ded2] text-center">
         <p className="text-xs text-[#5c6470]">
-          Export dates to your calendar or set reminders for critical deadlines
+          Only absolute, cited dates are exported to your calendar. Relative obligations need their trigger date first.
         </p>
       </div>
     </motion.section>

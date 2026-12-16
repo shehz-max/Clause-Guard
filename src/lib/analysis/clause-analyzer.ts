@@ -61,9 +61,9 @@ export async function analyzeClauses(chunks: any[]): Promise<ClauseAnalysis[]> {
 For each clause, return:
 1. clause_title: The name/heading of the clause
 2. plain_english: 1-2 sentence translation of what this clause means in simple terms
-3. is_standard: true if this is common/boilerplate, false if unusual or aggressive
+3. is_standard: true only if the clause is narrowly drafted with no obvious one-sided burden in its own text, false if it needs closer review; do not claim market standard
 4. confidence: A number 0-100 indicating how confident you are (higher for common clauses, lower for complex/unusual ones)
-5. legal_summary: Brief description of the legal implications (1 sentence)
+5. legal_summary: Brief description of what the clause itself says it does, without predicting legal effect (1 sentence)
 6. key_terms: Array of important legal terms found in this clause (max 5)
 
 Respond as JSON array. Do not output markdown code blocks.
