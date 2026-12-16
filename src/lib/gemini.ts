@@ -11,10 +11,34 @@ export const embeddingModel = genAI.getGenerativeModel({
   model: EMBEDDING_MODEL,
 })
 
-// Gemini model for text generation (backup option)
+// Gemini model for text generation. gemini-1.5-flash is retired;
+// gemini-2.5-flash is verified on this key (9 Dec 2026). Its free
+// tier is request-limited (~10 RPM) but token-generous, unlike the
+// Groq free tier whose per-minute token cap a multi-group contract
+// analysis bursts within two calls — so analysis generation runs
+// Gemini-first with Groq as fallback (group-analyzer.ts).
+export const GENERATION_MODEL = 'gemini-2.5-flash'
 export const generativeModel = genAI.getGenerativeModel({
-  model: 'gemini-1.5-flash',
+  model: GENERATION_MODEL,
 })
+
+/** One Gemini generation call; JSON mode when `json` is set. */
+export async function generateGeminiText(
+  prompt: string,
+  options: { json?: boolean; maxOutputTokens?: number } = {},
+): Promise<string> {
+  const model = genAI.getGenerativeModel({
+    model: GENERATION_MODEL,
+    generationConfig: {
+      maxOutputTokens: options.maxOutputTokens ?? 1600,
+      ...(options.json ? { responseMimeType: 'application/json' } : {}),
+    },
+  })
+  const result = await model.generateContent(prompt)
+  const text = result.response.text()
+  if (!text || !text.trim()) throw new Error('Gemini returned empty text')
+  return text
+}
 
 // Must match supabase vector columns + RPC signatures (migrations 004/006).
 export const EMBEDDING_DIMENSION = 1536
