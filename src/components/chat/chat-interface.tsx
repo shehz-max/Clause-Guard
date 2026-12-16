@@ -207,10 +207,10 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
     });
 
   return (
-    <div className="flex flex-col h-full bg-gradient-to-br from-[#f4f2ec] via-white to-[#e7f2ea]/30 rounded-2xl overflow-hidden">
+    <div className="flex flex-col h-full bg-[#faf8f2] rounded-2xl overflow-hidden">
       <div className="bg-white/80 backdrop-blur-sm border-b border-[#e2ded2]/60 px-6 py-5">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#c8102e] to-[#b30e2a] flex items-center justify-center text-white shadow-lg shadow-[#c8102e]/30">
+          <div className="w-12 h-12 rounded-2xl bg-[#c8102e] flex items-center justify-center text-white shadow-lg shadow-[#c8102e]/30">
             <Bot className="w-6 h-6" />
           </div>
           <div>
@@ -244,7 +244,7 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-8 space-y-6 min-h-[320px]">
         {messages.length === 0 && (
           <div className="h-full flex flex-col items-center justify-center">
-            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#e7f2ea] to-[#fdf0f2] flex items-center justify-center mb-6 shadow-lg">
+            <div className="w-20 h-20 rounded-3xl bg-[#faf8f2] flex items-center justify-center mb-6 shadow-lg">
               <MessageSquare className="w-10 h-10 text-[#1e7a44]" />
             </div>
             <h3 className="text-xl font-semibold text-[#171b22] mb-2">What would you like to know?</h3>

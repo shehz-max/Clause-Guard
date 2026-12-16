@@ -88,13 +88,9 @@ function SidebarContent({
     <>
       <div className="px-2.5">
         <span className="cg-logo text-[25px]"><b>§</b> ClauseGuard.</span>
-        <p className="mt-2 text-[13px] leading-snug text-[#9aa3b2]">
-          Contract search with citations.
-        </p>
       </div>
 
       <nav className="mt-9 space-y-1">
-        <p className="px-3 mb-2 text-[13px] font-medium text-[#9aa3b2]">Workspace</p>
         {links.map((link) => {
           const active = pathname === link.href || pathname.startsWith(link.href + "/");
           return (
@@ -136,9 +132,7 @@ function SidebarContent({
           <LogOut className="w-[18px] h-[18px] mr-3 text-[#9aa3b2]" />
           Sign out
         </button>
-        <p className="mt-4 px-2.5 text-xs leading-relaxed text-[#9aa3b2]">
-          ClauseGuard finds and cites clauses. It is not legal advice.
-        </p>
+        <p className="mt-4 px-2.5 text-xs text-[#9aa3b2]">Not legal advice.</p>
       </div>
     </>
   );

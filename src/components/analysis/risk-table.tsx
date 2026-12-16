@@ -63,7 +63,7 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
       initial={{ opacity: 0, height: 0 }}
       animate={{ opacity: 1, height: 'auto' }}
       exit={{ opacity: 0, height: 0 }}
-      className="mt-4 bg-gradient-to-r from-[#e7f2ea] to-[#fdf0f2] rounded-xl border border-[#e7f2ea] overflow-hidden"
+      className="mt-4 bg-[#faf8f2] rounded-xl border border-[#e7f2ea] overflow-hidden"
     >
       {/* Header */}
       <button
@@ -135,7 +135,7 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
           
           {/* What to Say */}
           {negotiation.what_to_say && (
-            <div className="p-4 bg-gradient-to-r from-[#f4f2ec] to-white rounded-lg border border-[#e2ded2]">
+            <div className="p-4 bg-[#faf8f2] rounded-lg border border-[#e2ded2]">
               <div className="flex items-center gap-2 mb-3">
                 <Send className="w-4 h-4 text-[#c8102e]" />
                 <span className="text-xs font-semibold text-[#3d4450] uppercase tracking-wider">What to Say</span>
@@ -155,7 +155,7 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
 export function RiskTable({ risks, coverageNote }: { risks: any[]; coverageNote?: string }) {
   if (!risks || risks.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center bg-gradient-to-br from-[#e7f2ea] to-[#fdf0f2] border border-[#e7f2ea] rounded-2xl">
+      <div className="flex flex-col items-center justify-center py-20 text-center bg-[#faf8f2] border border-[#e7f2ea] rounded-2xl">
         <div className="w-16 h-16 rounded-2xl bg-[#e7f2ea] flex items-center justify-center mb-5">
           <Info className="w-8 h-8 text-[#1e7a44]" />
         </div>
@@ -180,7 +180,7 @@ export function RiskTable({ risks, coverageNote }: { risks: any[]; coverageNote?
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-red-50 to-rose-50 border border-red-200 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-xl bg-[#faf8f2] border border-red-200 flex items-center justify-center">
             <ShieldAlert className="w-6 h-6 text-[#c8102e]" />
           </div>
           <div>
@@ -223,9 +223,9 @@ export function RiskTable({ risks, coverageNote }: { risks: any[]; coverageNote?
             transition={{ delay: i * 0.05 }}
             className={`p-4 sm:p-6 rounded-2xl border transition-all hover:shadow-lg ${
               risk.severity === 'high' 
-                ? 'bg-gradient-to-br from-red-50/50 to-rose-50/50 border-red-200 hover:border-red-300' 
+                ? 'bg-[#faf8f2] border-red-200 hover:border-red-300' 
                 : risk.severity === 'medium' 
-                ? 'bg-gradient-to-br from-amber-50/50 to-orange-50/50 border-amber-200 hover:border-amber-300'
+                ? 'bg-[#faf8f2] border-amber-200 hover:border-amber-300'
                 : 'bg-[#f4f2ec] border-[#e2ded2] hover:border-[#d8d3c6]'
             }`}
           >

@@ -12,9 +12,9 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl mx-auto pb-12">
-      <div className="mb-8">
-        <h1 className="text-4xl md:text-[42px] leading-[1.08] text-[#171b22]">Settings.</h1>
-        <p className="text-[#5c6470] mt-2">Your account and workspace setup.</p>
+      <div className="mb-6">
+        <h1 className="text-3xl leading-[1.1] text-[#171b22]">Settings</h1>
+        <p className="text-sm text-[#5c6470] mt-1.5">Your account and workspace.</p>
       </div>
 
       <div className="space-y-4">
@@ -34,7 +34,11 @@ export default function SettingsPage() {
               <dd className="font-medium text-[#171b22]">Invite-only workspace</dd>
             </div>
           </dl>
-          <div className="flex flex-wrap gap-3 mt-6">
+          <p className="text-sm text-[#5c6470] mt-5">
+            <ShieldCheck className="inline w-4 h-4 text-[#1e7a44] mr-1.5 -mt-0.5" />
+            Contracts are visible only to your account. Limits and retention are agreed per client setup.
+          </p>
+          <div className="flex flex-wrap gap-3 mt-5">
             <Link href="/auth/set-password" className="cg-btn cg-btn-ghost sm">
               <KeyRound className="w-4 h-4" /> Change password
             </Link>
@@ -44,15 +48,6 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <section className="cg-card p-6">
-          <h2 className="text-xl text-[#171b22] mb-2">Workspace setup</h2>
-          <p className="text-sm text-[#5c6470] leading-relaxed">
-            <ShieldCheck className="inline w-4 h-4 text-[#1e7a44] mr-1.5 -mt-0.5" />
-            Your contracts are visible only to your account. Answers cite the governing
-            clause or refuse, they never guess from general knowledge. Document limits,
-            retention and answer rules are agreed in writing per client setup.
-          </p>
-        </section>
 
         <section className="cg-card p-6 border-[#e5b6bd]">
           <h2 className="text-xl text-[#171b22] mb-2">Delete account</h2>

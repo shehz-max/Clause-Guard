@@ -147,10 +147,10 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
   return (
     <div className="bg-white rounded-2xl border border-[#e2ded2] overflow-hidden">
       {/* Enhanced Header */}
-      <div className="p-4 border-b border-[#e2ded2] bg-gradient-to-r from-[#f4f2ec] to-white">
+      <div className="p-4 border-b border-[#e2ded2] bg-[#faf8f2]">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 flex items-center justify-center text-blue-600">
+            <div className="w-12 h-12 rounded-xl bg-[#faf8f2] border border-blue-200 flex items-center justify-center text-blue-600">
               <FileText className="w-6 h-6" />
             </div>
             <div>
@@ -195,7 +195,7 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className="mb-4 p-4 bg-gradient-to-r from-[#e7f2ea] to-[#fdf0f2] rounded-xl border border-[#e7f2ea]"
+              className="mb-4 p-4 bg-[#faf8f2] rounded-xl border border-[#e7f2ea]"
             >
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
@@ -492,7 +492,7 @@ export function DocumentViewer({ chunks, citations = [], onCitationClick, highli
       </div>
 
       {/* Enhanced Footer */}
-      <div className="p-4 bg-gradient-to-r from-[#f4f2ec] to-white border-t border-[#e2ded2]">
+      <div className="p-4 bg-[#faf8f2] border-t border-[#e2ded2]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4 text-xs text-[#5c6470]">
             <span>{filteredChunks.length} sections shown</span>
