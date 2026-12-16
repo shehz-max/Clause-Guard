@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const { user, errorResponse } = await requireUser();
     if (errorResponse) return errorResponse;
     const body = await req.json();
-    const { documentId } = body;
+    const { documentId, mode } = body;
     if (!documentId || !UUID_REGEX.test(documentId)) {
       return NextResponse.json({ error: 'Document ID is required' }, { status: 400 });
     }
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
 
     const origin = new URL(req.url).origin;
     waitUntil(
-      runAnalysisPipeline(documentId, { origin, reset: true }).catch((err) => {
+      runAnalysisPipeline(documentId, mode === 'full' ? { origin, reset: true } : { origin, retryFailedOnly: true }).catch((err) => {
         console.error(`[Analysis] Background analysis failed for ${documentId}:`, err);
       }),
     );

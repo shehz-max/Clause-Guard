@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   groupChunks,
+  MAP_GROUP_MAX_CHARS,
   mergeRisks,
   mergeClauses,
   collectSummaryPoints,
@@ -27,7 +28,7 @@ test('grouping covers every chunk and every character, in order', () => {
   assert.deepEqual([...new Set(coveredIds)], chunks.map((c) => c.id));
   const joined = groups.flatMap((g) => g.units.map((u) => u.text)).join('');
   assert.equal(joined, chunks.map((c) => c.content).join(''));
-  for (const g of groups) assert.ok(g.chars <= 6500 + 200, `group ${g.index} chars ${g.chars}`);
+  for (const g of groups) assert.ok(g.chars <= MAP_GROUP_MAX_CHARS, `group ${g.index} chars ${g.chars}`);
 });
 
 test('oversized chunk is split into slices, never truncated', () => {

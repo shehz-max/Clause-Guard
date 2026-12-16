@@ -184,7 +184,13 @@ export async function POST(request: NextRequest) {
       metadata: { clause_title: chunk.clauseTitle, page_number: chunk.pageNumber, ingestion_warnings: ingestion.warnings },
     }))
 
-    const { error: chunksError } = await (supabase.from('chunks') as any).insert(chunkRecords)
+    // Batched insert: one giant insert of thousands of 1536-float
+    // vectors is a multi-MB payload that times out on large docs.
+    let chunksError: any = null
+    for (let i = 0; i < chunkRecords.length; i += 100) {
+      const { error } = await (supabase.from('chunks') as any).insert(chunkRecords.slice(i, i + 100))
+      if (error) { chunksError = error; break }
+    }
 
     if (chunksError) {
       console.error('Error inserting chunks:', chunksError)
@@ -204,7 +210,6 @@ export async function POST(request: NextRequest) {
     // chained through /api/analyze/continue; this first slice only
     // needs the origin to chain from. It is no longer squeezed into
     // the remainder of the upload window.
-    void uploadStartedAt;
     waitUntil(
       runAnalysisPipeline(documentId, { origin: new URL(request.url).origin }).catch(err => {
         console.error(`Background analysis failed for ${documentId}:`, err);
@@ -214,6 +219,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       documentId,
+      // Indexed = Ask works NOW; detailed analysis is progressive
+      // background work with an instant extractive preview.
+      ask_ready: true,
+      chunks: chunks.length,
+      indexed_in_ms: Date.now() - uploadStartedAt,
       message: possibleVersion ? 'Document uploaded as a possible new version of an existing filename. Processing started.' : 'Document uploaded and processing started',
       possibleVersion,
       ingestion,

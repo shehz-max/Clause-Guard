@@ -14,7 +14,7 @@ export const maxDuration = 60;
  */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const { documentId } = body || {};
+  const { documentId, delayMs } = body || {};
   if (!documentId || !UUID_REGEX.test(documentId)) {
     return NextResponse.json({ error: 'Document ID is required' }, { status: 400 });
   }
@@ -22,8 +22,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const origin = new URL(req.url).origin;
+  const delay = Math.min(Math.max(Number(delayMs) || 0, 0), 45000);
   waitUntil(
-    runAnalysisPipeline(documentId, { origin }).catch((err) => {
+    (async () => {
+      if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+      return runAnalysisPipeline(documentId, { origin });
+    })().catch((err) => {
       console.error(`[Analysis] Continuation slice failed for ${documentId}:`, err);
     }),
   );
