@@ -69,15 +69,58 @@ export function timeoutSignal(ms: number, parent?: AbortSignal): { signal: Abort
   };
 }
 
+/**
+ * Provider SDKs do not reliably put the useful quota window in
+ * `error.message`. Gemini's daily wall is identified by a nested
+ * QuotaFailure detail (`quotaId: GenerateRequestsPerDay...`) while
+ * the top-level message may only say "quota exceeded ... retry in
+ * 34s"; Groq/AI-SDK errors can carry the body in responseBody or a
+ * nested cause. Flatten those bounded fields before classifying,
+ * otherwise a daily wall is misread as a minute window, the other
+ * provider is never tried, and groups degrade extractive (the
+ * live 4-failed-groups defect).
+ */
+export function providerErrorText(err: unknown): string {
+  const parts: string[] = [];
+  const seen = new Set<unknown>();
+  const visit = (value: unknown, depth: number) => {
+    if (value == null || depth > 4 || seen.has(value)) return;
+    if (typeof value === 'string' || typeof value === 'number') {
+      parts.push(String(value));
+      return;
+    }
+    if (typeof value !== 'object') return;
+    seen.add(value);
+    if (Array.isArray(value)) {
+      value.slice(0, 10).forEach((item) => visit(item, depth));
+      return;
+    }
+    const obj = value as Record<string, unknown>;
+    for (const key of [
+      'message', 'name', 'code', 'status', 'statusCode', 'quotaId',
+      'quotaMetric', 'responseBody', 'body', 'details', 'violations',
+      'error', 'cause', 'fallbackCause', 'data',
+    ]) {
+      if (key in obj) visit(obj[key], depth + 1);
+    }
+  };
+  visit(err, 0);
+  if (parts.length === 0) parts.push(String(err || ''));
+  return parts.join(' ').slice(0, 8000);
+}
+
 export function isRateLimitError(err: unknown): boolean {
-  const msg = String((err as any)?.message || err || '');
+  const msg = providerErrorText(err);
   const status = (err as any)?.status ?? (err as any)?.statusCode;
   return status === 429 || /\b429\b|rate limit|RESOURCE_EXHAUSTED|quota|try again in/i.test(msg);
 }
 
 export function isDailyQuotaError(err: unknown): boolean {
-  const msg = String((err as any)?.message || err || '');
-  return /per day|daily|RPD|TPD|requests per day|tokens per day|quota.*day/i.test(msg);
+  const msg = providerErrorText(err);
+  return /per\s*day|perday|daily|\bRPD\b|\bTPD\b|requests per day|tokens per day/i.test(msg)
+    // Gemini limit:0 means no quota for that model/project at all;
+    // waiting or requeueing cannot fix it, so route elsewhere.
+    || (/RESOURCE_EXHAUSTED|quota/i.test(msg) && /\blimit:\s*0\b/i.test(msg));
 }
 
 export function isAbortError(err: unknown): boolean {

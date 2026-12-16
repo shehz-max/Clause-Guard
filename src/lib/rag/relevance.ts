@@ -128,15 +128,24 @@ export function rewriteFollowUpQuery(latest: string, priorUserQuestions: string[
   const prior = [...priorUserQuestions].reverse().find((q) => q && q.trim() && q.trim() !== clean);
   if (!prior) return clean;
   const lower = clean.toLowerCase();
-  const anaphoric = /\b(it|its|that|this|them|they|those|these|the other|same|above)\b/.test(lower)
-    || /^(and|what about|how about|also)\b/.test(lower);
+  // "this/that contract|agreement|document|clause" points at the
+  // document being searched, not at the previous question. Treating
+  // it as anaphoric made "What is the governing law under this
+  // contract?" inherit the prior liability topic and repeat that
+  // answer. Only true pronouns / continuation openers inherit.
+  const documentDeictic = /\b(this|that)\s+(contract|agreement|document|clause|section)\b/.test(lower);
+  const anaphoric = /\b(it|its|them|they|those|these|the other|same|above)\b/.test(lower)
+    || /^(and|what about|how about|also)\b/.test(lower)
+    || (!documentDeictic && /\b(that|this)\b/.test(lower) && queryConcepts(clean).length <= 1);
   const concepts = queryConcepts(clean);
   // A standalone two-concept question ("What is the governing
   // law?") is complete on its own. The old <3 threshold appended
   // the previous question, so Ask repeated the previous answer.
-  // Only anaphoric wording or a genuinely fragmentary <=1-concept
-  // follow-up inherits prior topic terms.
-  if (!anaphoric && concepts.length >= 2) return clean;
+  // A one-concept standalone legal topic ("Jurisdiction?") is also
+  // complete; only anaphoric wording or a fragment with no topic
+  // concept inherits prior terms.
+  if (concepts.length >= 2) return clean;
+  if (!anaphoric && concepts.length >= 1) return clean;
   const missing = queryTerms(prior).filter((t) => !lower.includes(t));
   if (missing.length === 0) return clean;
   return `${clean} (context from previous question: ${prior.trim()})`;

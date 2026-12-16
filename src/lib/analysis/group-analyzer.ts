@@ -176,9 +176,17 @@ export async function analyzeGroup(
     try {
       return await analyzeGroup(group, fallback, signal, depth + 1);
     } catch (fallbackErr: any) {
-      // Preserve rate-limit identity for the pipeline requeue path.
-      if (isRateLimitError(err) && !isRateLimitError(fallbackErr)) throw err;
-      throw fallbackErr;
+      // Preserve BOTH provider errors. Throwing only the fallback
+      // minute-window 429 erased the first provider's daily-quota
+      // evidence, so the pipeline requeued slices into a dead
+      // provider instead of completing degraded / routing around it.
+      const combined: any = new Error(
+        `${provider} failed: ${err?.message || err}; ${fallback} fallback failed: ${fallbackErr?.message || fallbackErr}`,
+      );
+      combined.cause = err;
+      combined.fallbackCause = fallbackErr;
+      combined.status = fallbackErr?.status ?? fallbackErr?.statusCode ?? err?.status ?? err?.statusCode;
+      throw combined;
     }
   }
 }
