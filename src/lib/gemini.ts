@@ -102,36 +102,45 @@ export function parseRetryDelayMs(message: string): number | null {
 }
 
 export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
-  const embeddings: number[][] = []
   const BATCH = 50
+  const CONCURRENCY = 3
+  const batches: { start: number; slice: string[] }[] = []
+  for (let i = 0; i < texts.length; i += BATCH) batches.push({ start: i, slice: texts.slice(i, i + BATCH) })
+  const out: number[][] = new Array(texts.length)
   let waitBudgetMs = 40000
-  for (let i = 0; i < texts.length; i += BATCH) {
-    const slice = texts.slice(i, i + BATCH)
-    let attempt = 0
-    for (;;) {
-      try {
-        const result = await embeddingModel.batchEmbedContents({
-          requests: slice.map((text) => ({
-            content: { role: 'user', parts: [{ text }] },
-            outputDimensionality: EMBEDDING_DIMENSION,
-          })) as any,
-        })
-        if (!result.embeddings || result.embeddings.length !== slice.length) {
-          throw new Error('Embedding batch returned an unexpected count')
+  let cursor = 0
+  // Parallel batches (order preserved): sequential batches made
+  // indexing latency = batches x round-trip even when quota allowed.
+  async function worker() {
+    while (cursor < batches.length) {
+      const batch = batches[cursor++]
+      let attempt = 0
+      for (;;) {
+        try {
+          const result = await embeddingModel.batchEmbedContents({
+            requests: batch.slice.map((text) => ({
+              content: { role: 'user', parts: [{ text }] },
+              outputDimensionality: EMBEDDING_DIMENSION,
+            })) as any,
+          })
+          if (!result.embeddings || result.embeddings.length !== batch.slice.length) {
+            throw new Error('Embedding batch returned an unexpected count')
+          }
+          result.embeddings.forEach((e: any, j: number) => { out[batch.start + j] = normalize(e.values) })
+          break
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          const isQuota = /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(message)
+          attempt++
+          if (!isQuota || attempt > 3 || waitBudgetMs <= 0) throw error
+          const delay = Math.min(parseRetryDelayMs(message) ?? attempt * 5000, 25000, waitBudgetMs)
+          console.error(`Embedding batch at ${batch.start} quota-limited (attempt ${attempt}), waiting ${delay}ms`)
+          waitBudgetMs -= delay
+          await new Promise((resolve) => setTimeout(resolve, delay))
         }
-        for (const e of result.embeddings) embeddings.push(normalize(e.values))
-        break
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        const isQuota = /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(message)
-        attempt++
-        if (!isQuota || attempt > 3 || waitBudgetMs <= 0) throw error
-        const delay = Math.min(parseRetryDelayMs(message) ?? attempt * 5000, 25000, waitBudgetMs)
-        console.error(`Embedding batch at ${i} quota-limited (attempt ${attempt}), waiting ${delay}ms`)
-        waitBudgetMs -= delay
-        await new Promise((resolve) => setTimeout(resolve, delay))
       }
     }
   }
-  return embeddings
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, worker))
+  return out
 }

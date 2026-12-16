@@ -44,13 +44,14 @@ export { retryDelayMs } from './retry';
  *   exactly what was reviewed.
  */
 
-const SLICE_BUDGET_MS = 42000;
-const MIN_GROUP_WINDOW_MS = 12000;
-const GROUP_CALL_TIMEOUT_MS = 30000;
-// Gemini-first generation (group-analyzer.ts) is request-limited
-// (~10 RPM free tier): pace calls at 8s so map + reduce + checklist
-// calls together stay under the minute cap instead of bursting it.
-const MIN_CALL_GAP_MS = 8000;
+const SLICE_BUDGET_MS = 50000;
+const MIN_GROUP_WINDOW_MS = 8000;
+const GROUP_CALL_TIMEOUT_MS = 45000;
+// Speed architecture: groups run in parallel waves, no artificial
+// pacing gap. The old sequential loop + 7-8s gap made a 14-page
+// contract take 8-10 minutes; 3 groups in one parallel wave is
+// one LLM latency (~5-15s). Provider 429s requeue only that group.
+const GROUP_CONCURRENCY = 4;
 const MAX_GROUP_ATTEMPTS = 3;
 const MAX_REDUCE_ATTEMPTS = 3;
 const MAX_SLICES = 60;
@@ -76,6 +77,8 @@ export interface PipelineOptions {
   deadlineMs?: number;
   origin?: string | null;
   reset?: boolean;
+  /** Re-run only failed/provisional groups, keep completed results. */
+  retryFailedOnly?: boolean;
 }
 
 function freshState(groupsTotal: number): AnalysisState {
@@ -122,7 +125,7 @@ function resolveOrigin(explicit?: string | null): string | null {
   return null;
 }
 
-async function chainNextSlice(documentId: string, origin: string | null): Promise<void> {
+async function chainNextSlice(documentId: string, origin: string | null, delayMs = 0): Promise<void> {
   if (!origin) return;
   try {
     await fetch(`${origin}/api/analyze/continue`, {
@@ -131,7 +134,7 @@ async function chainNextSlice(documentId: string, origin: string | null): Promis
         'Content-Type': 'application/json',
         'x-analysis-token': analysisContinuationToken(documentId),
       },
-      body: JSON.stringify({ documentId }),
+      body: JSON.stringify({ documentId, delayMs }),
       signal: AbortSignal.timeout(8000),
     });
   } catch (err) {
@@ -153,17 +156,29 @@ export async function runAnalysisPipeline(
   const supabase = createAdminClient();
 
   const { data: documentData, error: docErr } = await (supabase.from('documents') as any)
-    .select('*')
+    .select('id, filename, status, page_count')
     .eq('id', documentId)
     .single();
   const doc = documentData as any;
   if (docErr || !doc) throw new Error(`Document not found: ${docErr?.message || 'Unknown error'}`);
 
-  const { data: chunksData, error: chunkErr } = await (supabase.from('chunks') as any)
-    .select('*')
-    .eq('document_id', documentId)
-    .order('chunk_index');
-  const chunks = (chunksData as any[]) || [];
+  // Column-pruned: select('*') dragged every 1536-float embedding
+  // (and the document raw_text) over the wire on every slice.
+  // Paginated: PostgREST silently caps at 1000 rows; a large
+  // contract must never report "complete" over a truncated set.
+  const chunks: any[] = [];
+  let chunkErr: any = null;
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await (supabase.from('chunks') as any)
+      .select('id, content, clause_title, page_number, chunk_index')
+      .eq('document_id', documentId)
+      .order('chunk_index')
+      .order('id')
+      .range(from, from + 999);
+    if (error) { chunkErr = error; break; }
+    chunks.push(...((data as any[]) || []));
+    if (!data || data.length < 1000) break;
+  }
   if (chunkErr || chunks.length === 0) {
     throw new Error(`Document chunks not found: ${chunkErr?.message || 'No chunks'}`);
   }
@@ -172,13 +187,13 @@ export async function runAnalysisPipeline(
 
   // Existing analysis row carries resumable state between slices.
   const { data: existingRows } = await (supabase.from('analyses') as any)
-    .select('*')
+    .select('id, metadata, summary, risks, clause_analyses, key_dates, overall_risk_score, risk_level, best_practice_comparisons')
     .eq('document_id', documentId)
     .order('created_at', { ascending: false })
     .limit(1);
   let row = (existingRows as any[])?.[0] || null;
 
-  if (doc.status === 'analyzed' && row && !options.reset) {
+  if (doc.status === 'analyzed' && row && !options.reset && !options.retryFailedOnly) {
     return { status: 'analyzed', analysis: row, complete: true };
   }
 
@@ -186,6 +201,25 @@ export async function runAnalysisPipeline(
     !options.reset && row?.metadata?.state?.version === 2
       ? (row.metadata.state as AnalysisState)
       : freshState(groups.length);
+  if (options.retryFailedOnly && row?.metadata?.state?.version === 2) {
+    // Retry touches ONLY failed/provisional groups: completed group
+    // results, attempts history for them and the summary stay.
+    state = row.metadata.state as AnalysisState;
+    state.phase = 'mapping';
+    state.slices = 0;
+    state.lock_until = 0;
+    state.next_attempt_at = 0;
+    for (const g of state.failed_groups) delete state.attempts[String(g)];
+    // Failed groups currently hold extractive results; mark them
+    // provisional so the map loop re-runs exactly those groups.
+    state.results = state.results.map((r) =>
+      state.failed_groups.includes(r.group_index) ? { ...r, provisional: true } : r,
+    );
+    state.failed_groups = [];
+    if (doc.status === 'analyzed') {
+      await (supabase.from('documents') as any).update({ status: 'processing' }).eq('id', documentId);
+    }
+  }
   // Chunk set changed since state was written (re-upload/version):
   // restart rather than merge results for different sections.
   if (state.groups_total !== groups.length) state = freshState(groups.length);
@@ -232,7 +266,7 @@ export async function runAnalysisPipeline(
     const coverage = computeFullCoverage({
       chunks,
       groupsTotal: groups.length,
-      completedChunkIds: state.results.flatMap((r) => r.chunk_ids),
+      completedChunkIds: state.results.filter((r) => !r.provisional).flatMap((r) => r.chunk_ids),
       failedGroups: state.failed_groups.length,
     });
     const fields: Record<string, any> = {
@@ -253,8 +287,10 @@ export async function runAnalysisPipeline(
         coverage_note:
           state.phase === 'complete'
             ? coverage.coverage_note
-            : `Analysing section by section: ${state.results.length} of ${groups.length} section groups reviewed so far.`,
+            : `Instant preview ready for all sections; detailed analysis ${state.results.filter((r) => !r.provisional).length} of ${groups.length} section groups complete.`,
         failed_steps: state.failed_groups.map((g) => `group_${g}`),
+        degraded: state.failed_groups.length > 0,
+        degraded_groups: state.failed_groups,
         completed_at: state.phase === 'complete' ? new Date().toISOString() : null,
       },
       ...finalFields,
@@ -286,41 +322,60 @@ export async function runAnalysisPipeline(
     } else {
       state.lock_until = 0;
       await saveProgress();
-      await chainNextSlice(documentId, origin);
+      await chainNextSlice(documentId, origin, Math.min(wait, 45000));
       return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
     }
   }
 
   try {
+    // PROGRESSIVE: seed an instant extractive review of EVERY group
+    // first (seconds, no LLM), so the user sees full-document risks/
+    // clauses immediately; LLM results replace groups as they land.
+    if (state.phase === 'mapping' && state.results.length === 0) {
+      state.results = groups.map((g) => extractiveGroupResult(g, true));
+    }
     await saveProgress();
 
-    // ---- MAP: process groups until the slice budget runs out ----
-    while (state.phase === 'mapping' && state.next_group < groups.length) {
+    // ---- MAP: parallel waves until the slice budget runs out ----
+    const finished = () =>
+      new Set(state.results.filter((r) => !r.provisional).map((r) => r.group_index));
+    while (state.phase === 'mapping') {
+      const done = finished();
+      const pending = groups.filter((g) => !done.has(g.index));
+      state.next_group = pending.length ? pending[0].index : groups.length;
+      if (!pending.length) break;
       if (deadlineMs - Date.now() < MIN_GROUP_WINDOW_MS) break;
-      const gapWait = state.last_call_at + MIN_CALL_GAP_MS - Date.now();
-      if (gapWait > 0) {
-        if (deadlineMs - Date.now() - gapWait < MIN_GROUP_WINDOW_MS) break;
-        await sleep(gapWait);
-      }
-      const group = groups[state.next_group];
+
+      const wave = pending.slice(0, GROUP_CONCURRENCY);
       state.last_call_at = Date.now();
-      try {
-        const result = await withTimeout(
-          () => analyzeGroup(group),
-          Math.min(GROUP_CALL_TIMEOUT_MS, Math.max(5000, deadlineMs - Date.now() - 4000)),
-          `group_${group.index}`,
-        );
-        state.results = [...state.results.filter((r) => r.group_index !== group.index), result];
-        state.next_group += 1;
-        state.next_attempt_at = 0;
-        console.log(`[Analysis] Group ${group.index + 1}/${groups.length} done (${result.risks.length} risks, ${result.clauses.length} clauses, ${result.key_dates.length} dates)`);
-      } catch (err: any) {
+      const outcomes = await Promise.allSettled(
+        wave.map((group) =>
+          withTimeout(
+            () => analyzeGroup(group, group.index % 2 === 0 ? 'gemini' : 'groq'),
+            Math.min(GROUP_CALL_TIMEOUT_MS, Math.max(5000, deadlineMs - Date.now() - 4000)),
+            `group_${group.index}`,
+          ),
+        ),
+      );
+
+      let rateLimited = false;
+      outcomes.forEach((outcome, i) => {
+        const group = wave[i];
+        if (outcome.status === 'fulfilled') {
+          const result = outcome.value;
+          state.results = [...state.results.filter((r) => r.group_index !== group.index), result];
+          state.next_attempt_at = 0;
+          console.log(`[Analysis] Group ${group.index + 1}/${groups.length} done (${result.risks.length} risks, ${result.clauses.length} clauses, ${result.key_dates.length} dates)`);
+          return;
+        }
+        const err: any = outcome.reason;
         const attempts = (state.attempts[String(group.index)] || 0) + 1;
         state.attempts[String(group.index)] = attempts;
         console.error(`[Analysis] Group ${group.index} attempt ${attempts} failed: ${err?.message || err}`);
+        if (isRateLimit(err)) rateLimited = true;
         if (attempts >= MAX_GROUP_ATTEMPTS) {
-          // Exhausted: record honestly, keep an extractive result so
-          // clause coverage still lists these sections, move on.
+          // Exhausted: honest extractive result (not empty, not
+          // provisional), recorded as failed, other groups continue.
           state.failed_groups = [...new Set([...state.failed_groups, group.index])];
           // Deterministic extractive result, not an empty one: keyword
           // risks with exact quotes + section-opening summary points,
@@ -330,18 +385,30 @@ export async function runAnalysisPipeline(
             ...state.results.filter((r) => r.group_index !== group.index),
             extractiveGroupResult(group),
           ];
-          state.next_group += 1;
-          state.next_attempt_at = 0;
-        } else {
-          state.next_attempt_at = Date.now() + retryDelayMs(err, attempts - 1);
-          state.lock_until = 0;
-          await saveProgress();
-          await chainNextSlice(documentId, origin);
-          return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
         }
-      }
+        // Otherwise the provisional result stays visible and the
+        // group is retried in a later wave/slice — one failure no
+        // longer aborts the whole analysis (the old behaviour).
+      });
+
       state.lock_until = Date.now() + 55000;
       await saveProgress();
+
+      if (rateLimited && finished().size < groups.length) {
+        // Provider minute-window: back off once, chain with delay,
+        // do not burn the slice retrying into the same window.
+        const wait = Math.max(15000, retryDelayMs(new Error('429 rate limit'), 0));
+        state.next_attempt_at = Date.now() + wait;
+        state.lock_until = 0;
+        await saveProgress();
+        await chainNextSlice(documentId, origin, Math.min(wait, 45000));
+        return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
+      }
+    }
+    {
+      const done = finished();
+      const pending = groups.filter((g) => !done.has(g.index));
+      state.next_group = pending.length ? pending[0].index : groups.length;
     }
 
     if (state.phase === 'mapping' && state.next_group >= groups.length) {
@@ -366,43 +433,28 @@ export async function runAnalysisPipeline(
       let comparisons: any[] = [];
       let risks = merged.risks;
       const failedSteps: string[] = [];
+      state.last_call_at = Date.now();
 
-      try {
-        const gapWait = state.last_call_at + MIN_CALL_GAP_MS - Date.now();
-        if (gapWait > 0 && deadlineMs - Date.now() - gapWait > 6000) await sleep(gapWait);
-        state.last_call_at = Date.now();
-        summary = await withTimeout(
+      // Reduce calls in parallel (was 3 sequential + pacing gap).
+      // Each has a deterministic fallback, so one failure never
+      // requeues the whole reduce phase.
+      const [summaryRes, comparisonsRes, negotiationRes] = await Promise.allSettled([
+        withTimeout(
           () => reduceSummary(points, risks.map((r: any) => r.title)),
           Math.min(20000, Math.max(5000, deadlineMs - Date.now() - 4000)),
           'reduce_summary',
-        );
-      } catch (err: any) {
-        console.error('[Analysis] Reduce summary failed, using assembled summary:', err?.message || err);
-        failedSteps.push('reduce_summary');
-        if (isRateLimit(err) && state.reduce_attempts < MAX_REDUCE_ATTEMPTS) {
-          state.next_attempt_at = Date.now() + retryDelayMs(err, state.reduce_attempts - 1);
-          state.lock_until = 0;
-          await saveProgress();
-          await chainNextSlice(documentId, origin);
-          return { status: 'processing', complete: false, progress: progressOf(state, chunks.length) };
-        }
-      }
-
-      try {
-        comparisons = await compareClausesWithChecklist(supabase, merged.clauses);
-      } catch (err: any) {
-        console.error('[Analysis] Checklist comparison failed:', err?.message || err);
-        failedSteps.push('comparisons');
-      }
-
-      if (risks.length > 0 && deadlineMs - Date.now() > 15000) {
-        try {
-          risks = stripConfidence(await generateNegotiationLanguage(risks, chunks));
-        } catch (err: any) {
-          console.error('[Analysis] Negotiation language failed:', err?.message || err);
-          failedSteps.push('negotiation');
-        }
-      }
+        ),
+        compareClausesWithChecklist(supabase, merged.clauses),
+        risks.length > 0
+          ? generateNegotiationLanguage(risks, chunks)
+          : Promise.resolve(risks),
+      ]);
+      if (summaryRes.status === 'fulfilled') summary = summaryRes.value;
+      else { console.error('[Analysis] Reduce summary failed, assembled summary used:', summaryRes.reason?.message); failedSteps.push('reduce_summary'); }
+      if (comparisonsRes.status === 'fulfilled') comparisons = comparisonsRes.value;
+      else { console.error('[Analysis] Checklist comparison failed:', comparisonsRes.reason?.message); failedSteps.push('comparisons'); }
+      if (negotiationRes.status === 'fulfilled') risks = stripConfidence(negotiationRes.value as any);
+      else { console.error('[Analysis] Negotiation language failed:', negotiationRes.reason?.message); failedSteps.push('negotiation'); }
 
       state.phase = 'complete';
       state.lock_until = 0;
@@ -465,15 +517,18 @@ export async function runAnalysisPipeline(
 }
 
 function progressOf(state: AnalysisState, chunksTotal: number) {
-  const chunksReviewed = new Set(state.results.flatMap((r) => r.chunk_ids)).size;
+  const finishedResults = state.results.filter((r) => !r.provisional);
+  const chunksReviewed = new Set(finishedResults.flatMap((r) => r.chunk_ids)).size;
   return {
     phase: state.phase,
-    groups_done: state.results.length,
+    groups_done: finishedResults.length,
     groups_total: state.groups_total,
+    // Instant extractive preview covers every group from second one.
+    preview_ready: state.results.length >= state.groups_total && state.groups_total > 0,
     chunks_reviewed: chunksReviewed,
     chunks_total: chunksTotal,
     percent: state.groups_total
-      ? Math.min(100, Math.round((state.results.length / state.groups_total) * 100))
+      ? Math.min(100, Math.round((finishedResults.length / state.groups_total) * 100))
       : 0,
     updated_at: state.updated_at,
   };

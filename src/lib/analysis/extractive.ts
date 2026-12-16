@@ -156,6 +156,15 @@ export function extractiveRisks(group: MapGroup): any[] {
     for (const sentence of sentencesOf(unit.text)) {
       for (const rule of RISK_PATTERNS) {
         if (!rule.pattern.test(sentence)) continue;
+        // False-positive guard (live hard-test defect): a capped
+        // contract's standard carve-out ("nothing limits liability
+        // for death/fraud") must not read as uncapped liability when
+        // the same section states an aggregate cap.
+        if (
+          rule.title.startsWith('Uncapped') &&
+          /\b(aggregate liability|liability cap|cap(ped)? at|shall not exceed|maximum aggregate|greater of[^.]{0,60}charges)\b/i.test(unit.text) &&
+          !/\b(unlimited liability|liability (is|shall be) unlimited)\b/i.test(sentence)
+        ) continue;
         const key = `${rule.title}|${unit.clauseTitle || ''}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -180,7 +189,7 @@ export function extractiveRisks(group: MapGroup): any[] {
  * Risks come from keyword patterns, summary points from section
  * openings; clauses are backfilled by mergeClauses from chunk text.
  */
-export function extractiveGroupResult(group: MapGroup): MapResult {
+export function extractiveGroupResult(group: MapGroup, provisional = false): MapResult {
   const summary_points = group.units
     .filter((u) => u.clauseTitle)
     .map((u) => {
@@ -192,6 +201,7 @@ export function extractiveGroupResult(group: MapGroup): MapResult {
   return {
     group_index: group.index,
     chunk_ids: group.chunkIds,
+    provisional,
     summary_points,
     risks: extractiveRisks(group),
     clauses: [],

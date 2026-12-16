@@ -46,14 +46,20 @@ export interface MapGroup {
 export interface MapResult {
   group_index: number;
   chunk_ids: string[];
+  /** Instant extractive placeholder; replaced by the LLM result. */
+  provisional?: boolean;
   summary_points: string[];
   risks: any[];
   clauses: any[];
   key_dates: any[];
 }
 
-export const MAP_GROUP_MAX_CHARS = 6500;
-export const MAP_GROUP_MAX_UNITS = 6;
+// Speed: ~18k chars (~4.5k tokens) per group. The old 6.5k groups
+// turned a 14-page contract into 11 sequential LLM calls; at 18k it
+// is 3 calls, run in parallel (pipeline.ts). Coverage is unchanged:
+// every chunk is still partitioned exactly once.
+export const MAP_GROUP_MAX_CHARS = 18000;
+export const MAP_GROUP_MAX_UNITS = 12;
 
 /**
  * Partition all chunks into groups. Every chunk appears, in order,
@@ -230,7 +236,8 @@ export function assembleSummary(input: {
 }): string {
   const { points, risks, clauses, chunks } = input;
   const high = risks.filter((r) => r.severity === 'high').length;
-  const lead = points.slice(0, 4).join(' ');
+  const cleanPoints = points.filter((pt) => !/^Section "/.test(pt));
+  const lead = (cleanPoints.length ? cleanPoints : []).slice(0, 4).join(' ');
   const structure = `The review covered all ${chunks.length} indexed section${chunks.length === 1 ? '' : 's'}${clauses.length ? `, including ${clauses.slice(0, 4).map((c) => c.clause_title).join(', ')}` : ''}.`;
   const riskLine = risks.length
     ? `It flagged ${risks.length} risk${risks.length === 1 ? '' : 's'}${high ? `, ${high} of them high severity` : ''}, led by ${risks[0].title}.`

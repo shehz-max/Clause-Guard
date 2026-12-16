@@ -50,14 +50,15 @@ test('benign section produces no invented extractive risk', () => {
   assert.deepEqual(extractiveRisks(groups[0]), []);
 });
 
-test('analysis generation is Gemini-first with Groq fallback, paced under RPM', () => {
+test('analysis generation routes Gemini+Groq in parallel, extractive fallback retained', () => {
   const analyzer = readFileSync(new URL('../src/lib/analysis/group-analyzer.ts', import.meta.url), 'utf8');
   assert.ok(analyzer.indexOf('generateGeminiText') < analyzer.indexOf('generateText({'));
   const gemini = readFileSync(new URL('../src/lib/gemini.ts', import.meta.url), 'utf8');
   assert.ok(gemini.includes("GENERATION_MODEL = 'gemini-2.5-flash'"));
   assert.ok(!gemini.includes('gemini-1.5-flash\','));
   const pipeline = readFileSync(new URL('../src/lib/analysis/pipeline.ts', import.meta.url), 'utf8');
-  assert.ok(pipeline.includes('MIN_CALL_GAP_MS = 8000'));
+  assert.ok(pipeline.includes("group.index % 2 === 0 ? 'gemini' : 'groq'"));
+  assert.ok(!pipeline.includes('MIN_CALL_GAP_MS'));
   assert.ok(pipeline.includes('extractiveGroupResult(group)'));
   assert.ok(!pipeline.includes('risks: [],\n              clauses: [],'));
 });

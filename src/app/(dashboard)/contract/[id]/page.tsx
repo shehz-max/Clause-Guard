@@ -11,24 +11,38 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
   if (!user) return notFound();
   const { id } = await params;
 
+  // Column-pruned + paginated: the old select('*, analyses(*),
+  // chunks(*)') shipped raw_text and every 1536-float embedding to
+  // the browser and silently truncated chunks at 1000 rows.
   const { data: documentData, error } = await (supabase
     .from('documents') as any)
-    .select(`*, analyses(*), chunks(*)`)
+    .select('id, filename, file_type, file_size_bytes, page_count, status, error_message, created_at, user_id')
     .eq('id', id)
     .eq('user_id', user.id)
     .maybeSingle();
-  
-  const doc = (documentData as any);
 
+  const doc = (documentData as any);
   if (error || !doc) return notFound();
 
-  const analyses = [...(doc.analyses || [])].sort(
-    (a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  );
-  const analysis = analyses.length > 0 ? analyses[0] : null;
-  doc.chunks = [...(doc.chunks || [])].sort(
-    (a: any, b: any) => (a.chunk_index ?? 0) - (b.chunk_index ?? 0)
-  );
+  const { data: analysisRows } = await (supabase.from('analyses') as any)
+    .select('*')
+    .eq('document_id', id)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  const analysis = (analysisRows as any[])?.[0] || null;
+
+  const chunks: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await (supabase.from('chunks') as any)
+      .select('id, content, clause_title, page_number, chunk_index, char_start, char_end')
+      .eq('document_id', id)
+      .order('chunk_index')
+      .order('id')
+      .range(from, from + 999);
+    chunks.push(...((data as any[]) || []));
+    if (!data || data.length < 1000) break;
+  }
+  doc.chunks = chunks;
 
   const ready = doc.status === "analyzed";
   const failed = ["failed", "error"].includes(doc.status);
