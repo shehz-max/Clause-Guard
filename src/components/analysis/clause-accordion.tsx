@@ -1,6 +1,7 @@
 import { Check, X, FileText, Scale, AlertTriangle, CheckCircle2, Copy, Eye, EyeOff } from "lucide-react";
 import { motion } from "framer-motion";
 import { useState } from "react";
+import { stripMarkdown } from "@/lib/text/markdown";
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -76,9 +77,9 @@ function ClauseCard({ clause }: { clause: any }) {
         <div className="p-3 bg-[#f4f2ec] rounded-xl">
           <div className="flex items-center justify-between mb-2">
             <div className="text-xs text-[#5c6470] font-medium">Plain English</div>
-            <CopyButton text={clause.plain_english} />
+            <CopyButton text={stripMarkdown(clause.plain_english || "")} />
           </div>
-          <p className="text-sm text-[#3d4450] leading-relaxed">{clause.plain_english}</p>
+          <p className="text-sm text-[#3d4450] leading-relaxed">{stripMarkdown(clause.plain_english || "")}</p>
         </div>
         
         {/* Key Terms */}
@@ -108,10 +109,10 @@ function ClauseCard({ clause }: { clause: any }) {
                 <Eye className="w-4 h-4 text-[#c8102e]" />
                 <span className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider">Plain English</span>
               </div>
-              <CopyButton text={clause.plain_english} />
+              <CopyButton text={stripMarkdown(clause.plain_english || "")} />
             </div>
             <p className="text-sm text-[#3d4450] leading-relaxed bg-[#e7f2ea] p-3 rounded-lg border border-[#e7f2ea]">
-              {clause.plain_english}
+              {stripMarkdown(clause.plain_english || "")}
             </p>
           </div>
           
@@ -123,7 +124,7 @@ function ClauseCard({ clause }: { clause: any }) {
                 <span className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider">Legal Impact</span>
               </div>
               <p className="text-sm text-[#3d4450] leading-relaxed bg-blue-50 p-3 rounded-lg border border-blue-100">
-                {clause.legal_summary}
+                {stripMarkdown(clause.legal_summary)}
               </p>
             </div>
           )}

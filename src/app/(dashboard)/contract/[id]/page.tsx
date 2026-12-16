@@ -53,7 +53,7 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
               <Calendar className="w-4 h-4" />
               {new Date(doc.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
             </span>
-            {doc.page_count ? <span>{doc.page_count} pages</span> : null}
+            {doc.page_count ? <span>{doc.page_count} {doc.page_count === 1 ? "page" : "pages"}</span> : null}
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
                 ready

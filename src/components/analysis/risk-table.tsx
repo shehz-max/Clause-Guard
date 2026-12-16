@@ -2,6 +2,7 @@ import { AlertCircle, AlertTriangle, Info, ShieldAlert, Lightbulb, Copy, CheckCi
 import { IdentifiedRisk } from "@/lib/analysis/risk-detector";
 import { motion } from "framer-motion";
 import { useState } from "react";
+import { stripMarkdown } from "@/lib/text/markdown";
 
 function risk_type_to_label(type: string): string {
   const labels: Record<string, string> = {
@@ -117,7 +118,7 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
                 <span className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider">Why This Works</span>
               </div>
               <p className="text-sm text-[#3d4450] leading-relaxed">
-                {negotiation.explanation}
+                {stripMarkdown(negotiation.explanation)}
               </p>
             </div>
           )}
@@ -127,7 +128,7 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
             <div className="p-3 bg-white rounded-lg border border-[#e2ded2]">
               <div className="text-xs font-semibold text-[#5c6470] uppercase tracking-wider mb-2">Legal Justification</div>
               <p className="text-sm text-[#3d4450] leading-relaxed">
-                {negotiation.justification}
+                {stripMarkdown(negotiation.justification)}
               </p>
             </div>
           )}
@@ -287,7 +288,7 @@ export function RiskTable({ risks, coverageNote }: { risks: any[]; coverageNote?
                     </div>
                     <CopyButton text={risk.recommendation} label="Copy" />
                   </div>
-                  <p className="text-sm text-[#171b22] font-medium">{risk.recommendation}</p>
+                  <p className="text-sm text-[#171b22] font-medium">{stripMarkdown(risk.recommendation || "")}</p>
                 </div>
                 
                 {/* Negotiation Panel */}

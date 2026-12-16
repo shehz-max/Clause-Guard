@@ -4,7 +4,7 @@ export function computeQualityScorecard(messages: ScorecardMessage[]) {
   const questions = messages.filter(m => m.role === "user").length;
   const answers = messages.filter(m => m.role === "assistant");
   const refusals = answers.filter(m => isRefusal(m.content)).length;
-  const cited = answers.filter(m => Array.isArray(m.citations) && m.citations.length > 0).length;
+  const cited = answers.filter(m => !isRefusal(m.content) && Array.isArray(m.citations) && m.citations.length > 0).length;
   const nonRefusal = answers.length - refusals;
   return {
     questions, answers: answers.length, refusals, citedAnswers: cited,

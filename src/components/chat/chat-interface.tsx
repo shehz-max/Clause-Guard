@@ -4,6 +4,7 @@ import { useChat } from "ai/react";
 import { Send, Bot, User, Loader2, Sparkles, MessageSquare, Copy, MapPin, Hash, AlertCircle, RefreshCw, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { stripMarkdown } from "@/lib/text/markdown";
 
 interface ChunkRef {
   id: string;
@@ -140,7 +141,7 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
 
   const copyAnswer = async (id: string, content: string) => {
     try {
-      await navigator.clipboard.writeText(content);
+      await navigator.clipboard.writeText(stripMarkdown(content));
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
     } catch {}
@@ -153,10 +154,17 @@ export function ChatInterface({ documentId, documentName = "Contract", chunks = 
     "What confidentiality obligations apply?",
   ];
 
+  const renderInline = (text: string, keyPrefix: string) =>
+    text.split(/(\*\*[^*]+\*\*)/g).map((seg, j) =>
+      seg.startsWith("**") && seg.endsWith("**") && seg.length > 4
+        ? <strong key={`${keyPrefix}-${j}`}>{stripMarkdown(seg.slice(2, -2))}</strong>
+        : <span key={`${keyPrefix}-${j}`}>{stripMarkdown(seg)}</span>
+    );
+
   const renderContent = (messageId: string, content: string) =>
     content.split(/(\[\d+\])/g).map((part, i) => {
       const match = part.match(/\[(\d+)\]/);
-      if (!match) return <span key={i}>{part}</span>;
+      if (!match) return <span key={i}>{renderInline(part, String(i))}</span>;
       const index = parseInt(match[1], 10) - 1;
       const map = citationsByMessage[messageId] || [];
       const target = map.find((c) => c.index === index);
