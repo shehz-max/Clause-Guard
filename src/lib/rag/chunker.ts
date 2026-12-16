@@ -43,6 +43,33 @@ interface Span {
   start: number
   end: number
   clauseTitle: string | null
+  // Top-level clause this span belongs to ("clause 20", "schedule 3").
+  // Sub-clauses 20.1-20.7 share parent "clause 20" and may pack into
+  // one chunk titled by the parent heading; distinct top-level
+  // clauses never pack together.
+  parentKey: string | null
+  // Span is only a heading line (e.g. "8. Warranties" with the body in
+  // the following sub-clauses). Heading-only spans pack forward so
+  // they never become useless heading-only chunks/embeddings.
+  headingOnly: boolean
+  // Schedule/annex heading in force for this span, so Schedule 3
+  // sub-clauses 3.1-3.5 are titled by Schedule 3, not Clause 3.
+  contextTitle: string | null
+}
+
+function parentKeyOf(title: string | null): string | null {
+  if (!title) return null
+  const named = title.match(/^(Schedule|Annex|Appendix|Article|Clause|Section)\s+([0-9]+|[IVX]+)\b/i)
+  if (named) return `${named[1].toLowerCase()} ${named[2].toLowerCase()}`
+  const numbered = title.match(/^(\d+)(?:\.\d+)*[.)\s]/)
+  if (numbered) return `clause ${numbered[1]}`
+  return null
+}
+
+function isTopLevelHeading(title: string | null): boolean {
+  if (!title) return false
+  if (/^(Schedule|Annex|Appendix)\s+([0-9]+|[IVX]+)\b/i.test(title)) return true
+  return /^\d+[.)]\s+[A-Z]/.test(title)
 }
 
 // Split text into clause sections at heading boundaries.
@@ -67,10 +94,15 @@ function splitIntoSections(text: string): Span[] {
     // The heading, if any, is the first line of the section. The
     // preamble before the first heading has no title (honest null).
     const firstLine = text.slice(start, end).split('\n').find(l => l.trim().length > 0) ?? ''
+    const clauseTitle = isClauseHeading(firstLine) ? firstLine.trim() : null
+    const body = text.slice(start, end).trim()
     sections.push({
       start,
       end,
-      clauseTitle: isClauseHeading(firstLine) ? firstLine.trim() : null,
+      clauseTitle,
+      parentKey: parentKeyOf(clauseTitle),
+      headingOnly: !!clauseTitle && body === clauseTitle,
+      contextTitle: null,
     })
   }
   return sections
@@ -114,7 +146,7 @@ function splitOversizedSection(
     // Cut no earlier than halfway, so overlap can never stall progress.
     const floor = start + Math.floor(targetChars / 2)
     const cut = findCutPoint(text, floor, start + targetChars)
-    pieces.push({ start, end: cut, clauseTitle: section.clauseTitle })
+    pieces.push({ start, end: cut, clauseTitle: section.clauseTitle, parentKey: section.parentKey, headingOnly: false, contextTitle: section.contextTitle })
 
     // Next piece re-reads the overlap tail, snapped forward to a word
     // boundary so it does not start mid-word.
@@ -124,7 +156,7 @@ function splitOversizedSection(
   }
 
   if (text.slice(start, section.end).trim().length > 0) {
-    pieces.push({ start, end: section.end, clauseTitle: section.clauseTitle })
+    pieces.push({ start, end: section.end, clauseTitle: section.clauseTitle, parentKey: section.parentKey, headingOnly: false, contextTitle: section.contextTitle })
   }
   return pieces
 }
@@ -154,8 +186,25 @@ export function chunkDocument(
   if (text.trim().length === 0) return []
 
   // Sections, with oversized ones pre-split into target-sized pieces.
+  const sections = splitIntoSections(text)
+  // Parent heading titles ("20. Termination") for sub-clause groups,
+  // and schedule context so Schedule 3 sub-clauses are not titled by
+  // the unrelated Clause 3 heading.
+  const parentTitles = new Map<string, string>()
+  let scheduleContext: string | null = null
+  for (const section of sections) {
+    if (section.clauseTitle && /^(Schedule|Annex|Appendix)\s+/i.test(section.clauseTitle)) {
+      scheduleContext = section.clauseTitle
+    } else if (isTopLevelHeading(section.clauseTitle)) {
+      scheduleContext = null
+    }
+    section.contextTitle = scheduleContext
+    if (section.parentKey && section.clauseTitle && isTopLevelHeading(section.clauseTitle)) {
+      parentTitles.set(section.parentKey, section.clauseTitle)
+    }
+  }
   const spans: Span[] = []
-  for (const section of splitIntoSections(text)) {
+  for (const section of sections) {
     if (section.end - section.start > targetChars) {
       spans.push(...splitOversizedSection(text, section, targetChars, overlapChars))
     } else {
@@ -165,26 +214,62 @@ export function chunkDocument(
 
   // Greedily pack consecutive spans up to the target size. Packing only
   // joins whole sections/pieces, so a clause never loses its heading.
+  // Distinct top-level clauses never pack together: the chunk title
+  // and citation would describe only the first clause while the text
+  // (and answer) could come from a later one. Sub-clauses of the same
+  // parent (20.1-20.7) DO pack, titled by the parent heading — one
+  // chunk per sub-clause exploded a 14-page contract into 164 chunks
+  // and blew the embedding provider's per-minute quota on upload.
+  const canPack = (current: Span, span: Span): boolean => {
+    if (span.end - current.start > targetChars) return false
+    if (!span.clauseTitle || !current.clauseTitle) return true
+    if (span.clauseTitle === current.clauseTitle) return true
+    if (current.headingOnly) return true
+    // Sentence fragments split by a line break ("Clause 16 or Clause
+    // 17.4.") belong to the previous chunk, not a chunk of their own.
+    if (span.headingOnly && span.clauseTitle && !isTopLevelHeading(span.clauseTitle)
+      && span.clauseTitle.endsWith('.') && span.end - span.start < 120) return true
+    if (current.parentKey && span.parentKey && current.parentKey === span.parentKey) return true
+    // Sub-clauses under a schedule heading pack with that heading's group.
+    if (current.contextTitle && span.contextTitle && current.contextTitle === span.contextTitle) return true
+    return false
+  }
   const packed: Span[] = []
   let current: Span | null = null
   for (const span of spans) {
     if (!current) {
       current = { ...span }
-    } else if (
-      span.end - current.start <= targetChars &&
-      // Never pack distinct titled clauses together: the chunk title
-      // and citation would describe only the first clause while the
-      // text (and answer) could come from a later one.
-      (!span.clauseTitle || !current.clauseTitle || span.clauseTitle === current.clauseTitle)
-    ) {
+    } else if (canPack(current, span)) {
+      const wasHeadingOnly = current.headingOnly
       current.end = span.end
-      current.clauseTitle = current.clauseTitle || span.clauseTitle
+      current.headingOnly = false
+      if (!wasHeadingOnly && current.parentKey && parentTitles.has(current.parentKey)
+        && current.clauseTitle && !isTopLevelHeading(current.clauseTitle) && !current.contextTitle) {
+        current.clauseTitle = parentTitles.get(current.parentKey)!
+      }
+      if (wasHeadingOnly && current.clauseTitle) {
+        // Heading titles the group it introduces.
+      } else {
+        current.clauseTitle = current.clauseTitle || span.clauseTitle
+      }
+      current.parentKey = current.parentKey || span.parentKey
+      current.contextTitle = current.contextTitle || span.contextTitle
     } else {
       packed.push(current)
       current = { ...span }
     }
   }
   if (current) packed.push(current)
+  // A group that starts mid-clause (parent heading packed into the
+  // previous chunk) is still titled by its parent heading.
+  for (const span of packed) {
+    if (span.contextTitle && span.clauseTitle && /^\d+\.\d+/.test(span.clauseTitle)) {
+      span.clauseTitle = span.contextTitle
+    } else if (span.parentKey && parentTitles.has(span.parentKey)
+      && span.clauseTitle && !isTopLevelHeading(span.clauseTitle)) {
+      span.clauseTitle = parentTitles.get(span.parentKey)!
+    }
+  }
 
   // A tiny tail (e.g. signatures) merges into the previous chunk when
   // that stays near target; otherwise it stands as its own chunk.
@@ -193,7 +278,7 @@ export function chunkDocument(
     const last = packed[packed.length - 1]
     const prev = packed[packed.length - 2]
     const lastLength = text.slice(last.start, last.end).trim().length
-    if (lastLength < minChunkChars && (!last.clauseTitle || !prev.clauseTitle || last.clauseTitle === prev.clauseTitle) && last.end - prev.start <= targetChars + minChunkChars) {
+    if (lastLength < minChunkChars && (!last.clauseTitle || !prev.clauseTitle || last.clauseTitle === prev.clauseTitle || (last.parentKey && last.parentKey === prev.parentKey)) && last.end - prev.start <= targetChars + minChunkChars) {
       prev.end = last.end
       packed.pop()
     }

@@ -52,7 +52,10 @@ export async function parsePDF(buffer: Buffer): Promise<ParsedPDF> {
               lastY = item.transform[5]
             }
 
-            return text
+            // Form feed marks the page boundary: without it the
+            // split below sees one page and every citation in a
+            // multi-page contract is attributed to page 1.
+            return text + '\f'
           })
       },
     })

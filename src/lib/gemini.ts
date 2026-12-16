@@ -62,24 +62,52 @@ function normalize(values: number[]): number[] {
   return values.map((v) => v / norm)
 }
 
-// Generate embeddings for multiple texts in ONE batch request per 100
-// texts. Sequential per-chunk calls through a 15/min limiter timed out
-// normal contracts inside the 60s upload function.
+// Generate embeddings in batches of 50 texts. The provider counts
+// every text in a batch against the per-minute quota (free tier:
+// 100 texts/min), so a many-chunk contract can 429 mid-upload even
+// though each batch request itself is small. On 429, wait the
+// provider's own retryDelay (capped, with a total wait budget that
+// fits the 60s upload function) and retry only the failed batch —
+// never re-embed batches that already succeeded.
+export function parseRetryDelayMs(message: string): number | null {
+  const quoted = message.match(/retryDelay["']?\s*[:=]\s*["']?([\d.]+)s/i)
+  if (quoted) return Math.ceil(parseFloat(quoted[1]) * 1000)
+  const plain = message.match(/retry in ([\d.]+)s/i)
+  if (plain) return Math.ceil(parseFloat(plain[1]) * 1000)
+  return null
+}
+
 export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
   const embeddings: number[][] = []
-  const BATCH = 100
+  const BATCH = 50
+  let waitBudgetMs = 40000
   for (let i = 0; i < texts.length; i += BATCH) {
     const slice = texts.slice(i, i + BATCH)
-    const result = await embeddingModel.batchEmbedContents({
-      requests: slice.map((text) => ({
-        content: { role: 'user', parts: [{ text }] },
-        outputDimensionality: EMBEDDING_DIMENSION,
-      })) as any,
-    })
-    if (!result.embeddings || result.embeddings.length !== slice.length) {
-      throw new Error('Embedding batch returned an unexpected count')
+    let attempt = 0
+    for (;;) {
+      try {
+        const result = await embeddingModel.batchEmbedContents({
+          requests: slice.map((text) => ({
+            content: { role: 'user', parts: [{ text }] },
+            outputDimensionality: EMBEDDING_DIMENSION,
+          })) as any,
+        })
+        if (!result.embeddings || result.embeddings.length !== slice.length) {
+          throw new Error('Embedding batch returned an unexpected count')
+        }
+        for (const e of result.embeddings) embeddings.push(normalize(e.values))
+        break
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        const isQuota = /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(message)
+        attempt++
+        if (!isQuota || attempt > 3 || waitBudgetMs <= 0) throw error
+        const delay = Math.min(parseRetryDelayMs(message) ?? attempt * 5000, 25000, waitBudgetMs)
+        console.error(`Embedding batch at ${i} quota-limited (attempt ${attempt}), waiting ${delay}ms`)
+        waitBudgetMs -= delay
+        await new Promise((resolve) => setTimeout(resolve, delay))
+      }
     }
-    for (const e of result.embeddings) embeddings.push(normalize(e.values))
   }
   return embeddings
 }
