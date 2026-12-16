@@ -14,6 +14,7 @@ import { assessIngestion, normalizeForDuplicate } from '@/lib/ingestion-quality'
 export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
+  const uploadStartedAt = Date.now();
   try {
     // Containment/P0: upload requires a session and stamps the owner.
     const { user, errorResponse } = await requireUser()
@@ -200,7 +201,7 @@ export async function POST(request: NextRequest) {
     // Use waitUntil to ensure the background task completes reliably 
     // without blocking the immediate response to the user.
     waitUntil(
-      runAnalysisPipeline(documentId).catch(err => {
+      runAnalysisPipeline(documentId, uploadStartedAt + 55000).catch(err => {
         console.error(`Background analysis failed for ${documentId}:`, err);
       })
     );

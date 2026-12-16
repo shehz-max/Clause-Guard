@@ -19,31 +19,11 @@ export interface AnalysisResult {
   risk_level: string;
 }
 
-import { retryDelayMs } from './retry';
+import { makeBudget, runBudgetedStep } from './retry';
 
 export { retryDelayMs } from './retry';
 
-async function retryOperation<T>(
-  operation: () => Promise<T>,
-  maxRetries: number = 2,
-): Promise<T> {
-  let lastError: Error | null = null;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await operation();
-    } catch (error: any) {
-      lastError = error;
-      if (attempt < maxRetries) {
-        const wait = retryDelayMs(error, attempt);
-        console.log(`Analysis step failed, retrying in ${wait}ms (${attempt + 1}/${maxRetries})...`);
-        await new Promise(resolve => setTimeout(resolve, wait));
-      }
-    }
-  }
-  throw lastError;
-}
-
-export async function runAnalysisPipeline(documentId: string): Promise<any> {
+export async function runAnalysisPipeline(documentId: string, deadlineMs: number = Date.now() + 52000): Promise<any> {
   // Internal pipeline: entry points (upload/analyze) already enforced
   // authentication + ownership. Admin client so status updates are not
   // silently blocked by RLS in a background task.
@@ -87,15 +67,9 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
     // metadata.failed_steps and keep the steps that succeeded.
     let analysisResult: Partial<AnalysisResult> = {};
     const failedSteps: string[] = [];
-    const step = async <T,>(name: string, run: () => Promise<T>, fallback: T): Promise<T> => {
-      try {
-        return await retryOperation(run);
-      } catch (err: any) {
-        console.error(`[Analysis] Step ${name} failed:`, err?.message || err);
-        failedSteps.push(name);
-        return fallback;
-      }
-    };
+    const budget = makeBudget(deadlineMs);
+    const step = <T,>(name: string, run: () => Promise<T>, fallback: T): Promise<T> =>
+      runBudgetedStep(name, run, fallback, budget, failedSteps);
 
     const titles = chunks.map((c: any) => c.clause_title).filter(Boolean);
     const summaryResult = await step('summary', () => summarizeContract(doc.raw_text), {
@@ -107,12 +81,15 @@ export async function runAnalysisPipeline(documentId: string): Promise<any> {
     const best_practice_comparisons = await step('comparisons', () => compareWithBestPractices(chunks), [] as any[]);
     const key_dates = await step('key_dates', () => extractKeyDates(chunks), [] as any[]);
 
+    // Even if every LLM step failed (provider quota), save the
+    // partial result with failed_steps recorded: the contract is
+    // indexed and Ask works, so an error status would be a lie.
     if (failedSteps.length >= 5) {
-      throw new Error('Analysis failed. Please retry analysis for this contract.');
+      console.error('[Analysis] All steps failed; saving partial analysis with failed_steps');
     }
 
     let risksWithNegotiation = risks;
-    if (risks.length > 0) {
+    if (risks.length > 0 && Date.now() < budget.startDeadline - 6000) {
       try {
         risksWithNegotiation = await generateNegotiationLanguage(risks, chunks);
       } catch (negErr) {
