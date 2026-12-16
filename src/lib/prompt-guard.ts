@@ -75,6 +75,11 @@ export function isRateLimitError(err: unknown): boolean {
   return status === 429 || /\b429\b|rate limit|RESOURCE_EXHAUSTED|quota|try again in/i.test(msg);
 }
 
+export function isDailyQuotaError(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '');
+  return /per day|daily|RPD|TPD|requests per day|tokens per day|quota.*day/i.test(msg);
+}
+
 export function isAbortError(err: unknown): boolean {
   const msg = String((err as any)?.message || err || '');
   return (err as any)?.name === 'AbortError' || /aborted|timed out/i.test(msg);

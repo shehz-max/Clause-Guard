@@ -131,7 +131,12 @@ export function rewriteFollowUpQuery(latest: string, priorUserQuestions: string[
   const anaphoric = /\b(it|its|that|this|them|they|those|these|the other|same|above)\b/.test(lower)
     || /^(and|what about|how about|also)\b/.test(lower);
   const concepts = queryConcepts(clean);
-  if (!anaphoric && concepts.length >= 3) return clean;
+  // A standalone two-concept question ("What is the governing
+  // law?") is complete on its own. The old <3 threshold appended
+  // the previous question, so Ask repeated the previous answer.
+  // Only anaphoric wording or a genuinely fragmentary <=1-concept
+  // follow-up inherits prior topic terms.
+  if (!anaphoric && concepts.length >= 2) return clean;
   const missing = queryTerms(prior).filter((t) => !lower.includes(t));
   if (missing.length === 0) return clean;
   return `${clean} (context from previous question: ${prior.trim()})`;

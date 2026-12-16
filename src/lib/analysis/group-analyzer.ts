@@ -2,7 +2,7 @@ import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
 import { models, estimateTokens, withGroqFastBudget } from '../groq';
 import { generateGeminiText } from '../gemini';
-import { INJECTION_RULE, wrapUntrusted, isRateLimitError } from '../prompt-guard.ts';
+import { INJECTION_RULE, wrapUntrusted, isRateLimitError, isDailyQuotaError } from '../prompt-guard.ts';
 import { verifyClaim } from '../claim-verify.ts';
 import type { MapGroup, MapResult } from './map-reduce';
 import { GROQ_GROUP_MAX_CHARS, splitGroup, batchReducePoints } from './map-reduce';
@@ -163,10 +163,14 @@ export async function analyzeGroup(
       return mergeGroupResults(group, [a, b]);
     }
     if (depth >= 2) throw err;
-    // No cross-provider fallback on 429: it converts one quota
-    // wall into pressure on the other and hides the real
-    // retry-after from the pipeline requeue path.
-    if (isRateLimitError(err)) throw err;
+    // No cross-provider fallback on a minute-window 429: it
+    // converts one quota wall into pressure on the other and hides
+    // the real retry-after from the pipeline requeue path. A DAILY
+    // quota wall is different: waiting cannot help today, and the
+    // live hard test lost 4 groups to extractive fallback while
+    // the other provider still had quota. Daily-quota errors fall
+    // through to the other provider at that provider's group size.
+    if (isRateLimitError(err) && !isDailyQuotaError(err)) throw err;
     const fallback: AnalysisProvider = provider === 'gemini' ? 'groq' : 'gemini';
     console.error(`[Analysis] Group ${group.index} ${provider} failed (${err?.message || err}), falling back to ${fallback}`);
     try {

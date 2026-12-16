@@ -434,6 +434,20 @@ export async function runAnalysisPipeline(
     }
     await saveProgress();
 
+    // Reconcile a completed analysis whose final status write was
+    // lost (function killed between saveProgress and the documents
+    // update). Without this, phase='complete' fell through map and
+    // reduce, chained another slice, and the document stayed in
+    // "processing" forever.
+    if (state.phase === 'complete') {
+      const { error: statusErr } = await (supabase.from('documents') as any)
+        .update({ status: 'analyzed', error_message: null })
+        .eq('id', documentId);
+      if (statusErr) throw new Error(`Failed to mark document analyzed: ${statusErr.message}`);
+      await releaseClaim();
+      return { status: 'analyzed', complete: true, analysis: row };
+    }
+
     // ---- MAP: parallel waves until the slice budget runs out ----
     const finished = () =>
       new Set(state.results.filter((r) => !r.provisional).map((r) => r.group_index));
@@ -449,7 +463,7 @@ export async function runAnalysisPipeline(
       const outcomes = await Promise.allSettled(
         wave.map((group) =>
           withTimeout(
-            (signal) => analyzeGroup(group, 'gemini', signal),
+            (signal) => analyzeGroup(group, group.index % 2 === 0 ? 'gemini' : 'groq', signal),
             Math.min(GROUP_CALL_TIMEOUT_MS, Math.max(5000, deadlineMs - Date.now() - 8000)),
             `group_${group.index}`,
           ),

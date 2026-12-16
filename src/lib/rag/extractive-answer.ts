@@ -96,8 +96,16 @@ export function buildExtractiveCitedAnswer(
   const seenQuotes = new Set<string>();
   for (const candidate of candidates) {
     if (picked.length >= 3) break;
-    const quoteKey = candidate.quote.toLowerCase();
-    if (seenQuotes.has(quoteKey)) continue;
+    const quoteKey = candidate.quote.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const quoteWords = new Set(quoteKey.split(' '));
+    const nearDuplicate = [...seenQuotes].some((seen) => {
+      if (seen === quoteKey || seen.includes(quoteKey) || quoteKey.includes(seen)) return true;
+      const seenWords = new Set(seen.split(' '));
+      const overlap = [...quoteWords].filter((w) => seenWords.has(w)).length;
+      const union = new Set([...quoteWords, ...seenWords]).size;
+      return union > 0 && overlap / union >= 0.85;
+    });
+    if (nearDuplicate) continue;
     const addsConcept = candidate.matched.some((concept) => !covered.has(concept));
     const addsChunk = picked.every((item) => item.chunkIndex !== candidate.chunkIndex);
     if (picked.length > 0 && !addsConcept && !(addsChunk && candidate.matched.length >= 2)) continue;

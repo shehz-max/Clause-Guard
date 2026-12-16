@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test scripts/p0-ai-fixes.test.ts scripts/rd-upgrades.test.ts scripts/pdf-parser.test.ts scripts/groq-models.test.ts scripts/llm-json.test.ts scripts/minor-polish.test.ts scripts/live-defects-p1-p3.test.ts scripts/backend-exhaustive.test.ts scripts/hard-contract-index.test.ts scripts/hard-analysis-ask.test.ts scripts/analysis-map-reduce.test.ts scripts/analysis-extractive-fallback.test.ts scripts/speed-architecture.test.ts scripts/best-backend.test.ts scripts/brutal-ai.test.ts scripts/brutal-web.test.ts scripts/analysis-stall-fix.test.ts scripts/ask-risk-dedupe.test.ts"
+    "test": "node --test scripts/p0-ai-fixes.test.ts scripts/rd-upgrades.test.ts scripts/pdf-parser.test.ts scripts/groq-models.test.ts scripts/llm-json.test.ts scripts/minor-polish.test.ts scripts/live-defects-p1-p3.test.ts scripts/backend-exhaustive.test.ts scripts/hard-contract-index.test.ts scripts/hard-analysis-ask.test.ts scripts/analysis-map-reduce.test.ts scripts/analysis-extractive-fallback.test.ts scripts/speed-architecture.test.ts scripts/best-backend.test.ts scripts/brutal-ai.test.ts scripts/brutal-web.test.ts scripts/analysis-stall-fix.test.ts scripts/ask-risk-dedupe.test.ts scripts/repeat-status-risks-groups.test.ts"
   },
   "dependencies": {
     "@ai-sdk/groq": "1.0.0",
