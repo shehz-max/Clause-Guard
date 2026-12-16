@@ -63,10 +63,21 @@ export function buildExtractiveCitedAnswer(
   const concepts = queryConcepts(query);
   if (concepts.length === 0 || chunks.length === 0) return null;
 
+  const asksGoverningLaw = /\b(governing law|choice of law|laws? (that )?govern|governed by)\b/i.test(query);
+  const asksJurisdiction = /\b(jurisdiction|venue|which courts?)\b/i.test(query);
+  const asksCap = concepts.includes('cap');
+  const asksIndemnity = concepts.some((c) => c.startsWith('indemn'));
   const candidates: Candidate[] = [];
   chunks.forEach((chunk, chunkIndex) => {
     const titleMatched = matchedConcepts(query, chunk.clause_title || '');
     for (const sentence of sentencesOf(chunk.content || '')) {
+      // Semantic guards: lexical overlap is not evidence for these
+      // topics. "Comply with laws governing its business" is not a
+      // choice-of-law clause, and a fraud carve-out is not a cap.
+      if ((asksGoverningLaw || asksJurisdiction)
+        && !/\b(governing law|governed by|construed in accordance with the laws?|interpreted in accordance with the laws?|laws of [A-Z][A-Za-z ]{2,40} (shall|will)? ?(govern|apply)|[A-Z][a-z]+ law (shall|will)? ?governs?|subject to the laws of|exclusive jurisdiction|submit(s|ted)? to the jurisdiction|jurisdiction of the courts?|courts? of [A-Z][A-Za-z ]{2,40} (shall|will) have jurisdiction|venue (is|shall be))\b/i.test(sentence)) continue;
+      if (asksCap && !asksIndemnity
+        && !/\b(cap|capped|shall not exceed|maximum aggregate|aggregate liability|liability (is|shall be) limited|limited to)\b/i.test(sentence)) continue;
       const matched = matchedConcepts(query, sentence);
       const strong =
         matched.length >= 2 ||

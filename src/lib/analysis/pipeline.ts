@@ -10,7 +10,7 @@ import { generateNegotiationLanguage } from './negotiation-generator';
 import { calculateRiskScore } from './scorer';
 import { retryDelayMs, withTimeout } from './retry';
 import { evidenceCoverage } from './evidence';
-import { INJECTION_RULE, wrapUntrusted, isRateLimitError } from '../prompt-guard.ts';
+import { INJECTION_RULE, wrapUntrusted, isRateLimitError, isDailyQuotaError, providerErrorText } from '../prompt-guard.ts';
 import { verifyClaim } from '../claim-verify.ts';
 import { analyzeGroup, reduceSummary } from './group-analyzer';
 import { extractiveGroupResult } from './extractive';
@@ -522,9 +522,8 @@ export async function runAnalysisPipeline(
         // (60 slices = 25-50min stuck at 5/31 live).
         state.rate_limit_slices = (state.rate_limit_slices || 0) + 1;
         const realWait = Math.max(...rateLimitErrors.map((e) => retryDelayMs(e, 0)), 15000);
-        const dailyQuota = rateLimitErrors.some((e) =>
-          /per day|daily|RPD|TPD|requests per day|tokens per day/i.test(String(e?.message || e))) || realWait > 600000;
-        state.last_error = String(rateLimitErrors[0]?.message || 'rate limited').slice(0, 500);
+        const dailyQuota = rateLimitErrors.some((e) => isDailyQuotaError(e));
+        state.last_error = providerErrorText(rateLimitErrors[0] || 'rate limited').slice(0, 500);
         if (dailyQuota || state.rate_limit_slices >= MAX_RATE_LIMIT_SLICES) {
           console.error(`[Analysis] Rate-limit wall (${dailyQuota ? 'daily quota' : `${state.rate_limit_slices} slices`}); completing remaining groups extractive/degraded.`);
           for (const g of groups) {

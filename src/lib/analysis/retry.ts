@@ -14,8 +14,21 @@ export { isRateLimitError };
 
 export function retryDelayMs(error: any, attempt: number): number {
   const msg = String(error?.message || error || '');
-  const stated = msg.match(/try again in ([0-9.]+)s/i) || msg.match(/retry[- ]?after[^0-9]*([0-9.]+)/i);
-  if (stated) return Math.min(Math.ceil(parseFloat(stated[1]) * 1000) + 500, 45000);
+  // Groq states daily/minute waits as "try again in 6m50.832s";
+  // Gemini states retryDelay / "retry in 34.07s". Parsing only a
+  // bare seconds value discarded the real wait and requeued into
+  // the same quota window.
+  const compound = msg.match(/try again in (?:([0-9.]+)h)?\s*(?:([0-9.]+)m)?\s*([0-9.]+)s/i);
+  if (compound) {
+    const ms = ((parseFloat(compound[1] || '0') * 3600)
+      + (parseFloat(compound[2] || '0') * 60)
+      + parseFloat(compound[3])) * 1000;
+    return Math.min(Math.ceil(ms) + 500, 600000);
+  }
+  const stated = msg.match(/retryDelay["']?\s*[:=]\s*["']?([0-9.]+)s/i)
+    || msg.match(/retry in ([0-9.]+)s/i)
+    || msg.match(/retry[- ]?after[^0-9]*([0-9.]+)/i);
+  if (stated) return Math.min(Math.ceil(parseFloat(stated[1]) * 1000) + 500, 600000);
   return [4000, 12000, 25000][Math.min(attempt, 2)];
 }
 
