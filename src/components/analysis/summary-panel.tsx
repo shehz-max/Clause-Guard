@@ -1,5 +1,6 @@
 import { DeadlineTimeline } from "./deadline-timeline";
 import { stripMarkdown } from "@/lib/text/markdown";
+import { deriveContractStatus } from "@/lib/contract-status";
 
 export function SummaryPanel({ analysis }: { analysis: any }) {
   if (!analysis) return null;
@@ -8,8 +9,14 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
   const aligned =
     analysis.best_practice_comparisons?.filter((c: any) => c.alignment === "aligned").length || 0;
   const standard = analysis.clause_analyses?.filter((c: any) => c.is_standard).length || 0;
-  const coverageNote = analysis.metadata?.coverage_note;
-  const coverageComplete = analysis.metadata?.coverage_complete;
+  // Split detailed vs extractive-fallback wording; the stored
+  // coverage_note counts fallback sections as reviewed.
+  const derived = deriveContractStatus({
+    documentStatus: "analyzed",
+    metadata: analysis.metadata,
+  });
+  const coverageNote = derived.coverage.note;
+  const coverageComplete = derived.status === "ready";
 
   return (
     <div className="space-y-6">
@@ -23,7 +30,7 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
           {stripMarkdown(analysis.summary || "")}
         </p>
         <p className={`mt-4 text-sm leading-relaxed ${coverageComplete ? "text-[#2c4a35]" : "text-[#9a6206]"}`}>
-          <span className="font-semibold">{coverageComplete ? "Full review. " : "Coverage. "}</span>
+          <span className="font-semibold">{coverageComplete ? "Full review. " : "Partial review. "}</span>
           {coverageNote ||
             "Coverage details were not recorded for this analysis. Re-run analysis to record exactly which sections were reviewed."}
         </p>

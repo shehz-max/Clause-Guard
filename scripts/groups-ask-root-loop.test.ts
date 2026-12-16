@@ -29,7 +29,7 @@ test('4 groups: combined provider error keeps daily evidence; Groq compound wait
   assert.equal(isDailyQuotaError(combined), true);
   assert.ok(retryDelayMs(new Error('Rate limit reached on tokens per day (TPD). Please try again in 6m50.832s'), 0) >= 410000);
   const pipeline = readFileSync('src/lib/analysis/pipeline.ts', 'utf8');
-  assert.match(pipeline, /rateLimitErrors\.some\(\(e\) => isDailyQuotaError\(e\)\)/);
+  assert.match(pipeline, /activeDailyDeadProviders\(state\.daily_dead_providers\)\.length >= 2/);
 });
 
 test('Ask governing: this-contract wording and standalone topic do not inherit liability', () => {

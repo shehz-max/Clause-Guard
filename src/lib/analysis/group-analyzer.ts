@@ -5,7 +5,18 @@ import { generateGeminiText } from '../gemini';
 import { INJECTION_RULE, wrapUntrusted, isRateLimitError, isDailyQuotaError } from '../prompt-guard.ts';
 import { verifyClaim } from '../claim-verify.ts';
 import type { MapGroup, MapResult } from './map-reduce';
-import { GROQ_GROUP_MAX_CHARS, splitGroup, batchReducePoints } from './map-reduce';
+import {
+  GROQ_GROUP_MAX_CHARS,
+  GROQ_MAX_OUTPUT_TOKENS,
+  splitGroup,
+  batchReducePoints,
+  collectSubgroupParts,
+} from './map-reduce';
+import {
+  attachProviderError,
+  classifyProviderError,
+  mergeProviderErrors,
+} from './provider-quota.ts';
 export { batchReducePoints, REDUCE_BATCH_MAX_CHARS } from './map-reduce';
 import { buildEvidence, evidencePromptBlock, verifyGroupFindings } from './evidence';
 
@@ -14,7 +25,8 @@ export type AnalysisProvider = 'gemini' | 'groq';
 /**
  * Provider routing sized to TPM (brutal-test fix). Groups alternate
  * Gemini/Groq so both work in parallel, but a group routed to (or
- * falling back to) Groq is first split to <=9k chars and its calls
+ * falling back to) Groq is first split to <=2.6k-char subgroups
+ * (a pair fits the 5,500 TPM bucket; see map-reduce.ts) and its calls
  * are serialised through the Groq TPM budget — one old 18k group
  * (~6.1k tokens) alone bust the stated 6,000 TPM, and parallel
  * waves guaranteed 429s that then counted as failed attempts.
@@ -23,7 +35,7 @@ export type AnalysisProvider = 'gemini' | 'groq';
  * delimiters with an ignore-instructions rule.
  */
 
-const GROQ_MAX_OUTPUT = 1600;
+const GROQ_MAX_OUTPUT = GROQ_MAX_OUTPUT_TOKENS;
 const GEMINI_MAX_OUTPUT = 4000;
 
 async function generateWithProvider(
@@ -102,6 +114,7 @@ async function analyzeGroupOnce(
   return {
     group_index: group.index,
     chunk_ids: group.chunkIds,
+    provider,
     summary_points: verified.summary_points,
     risks: verified.risks,
     clauses: verified.clauses,
@@ -113,11 +126,54 @@ function mergeGroupResults(group: MapGroup, parts: MapResult[]): MapResult {
   return {
     group_index: group.index,
     chunk_ids: group.chunkIds,
+    provider: parts.find((p) => p.provider)?.provider,
     summary_points: parts.flatMap((p) => p.summary_points).slice(0, 4),
     risks: parts.flatMap((p) => p.risks),
     clauses: parts.flatMap((p) => p.clauses),
     key_dates: parts.flatMap((p) => p.key_dates),
   };
+}
+
+export interface AnalyzeGroupOptions {
+  /** Persisted Groq subgroup results from earlier slices, by index. */
+  resumeParts?: Record<string, MapResult>;
+  /** Subgroup layout the resume parts belong to (validated exactly). */
+  resumeSubgroupChars?: number[];
+  /** Called as each new Groq subgroup completes, for persistence. */
+  onPart?: (index: number, total: number, result: MapResult, subgroupChars: number[]) => void;
+}
+
+/** Combined error preserving BOTH providers' structured quota
+ *  evidence and any completed subgroup parts. Throwing only the
+ *  fallback error erased the first provider's daily-quota evidence;
+ *  throwing only a message string made the pipeline guess which
+ *  provider was daily-dead and degrade everything on any daily
+ *  mention (daily+minute included). */
+function combinedProviderError(
+  provider: AnalysisProvider,
+  err: any,
+  fallback: AnalysisProvider,
+  fallbackErr: any,
+): any {
+  attachProviderError(err, provider);
+  attachProviderError(fallbackErr, fallback);
+  const combined: any = new Error(
+    `${provider} failed: ${err?.message || err}; ${fallback} fallback failed: ${fallbackErr?.message || fallbackErr}`,
+  );
+  combined.cause = err;
+  combined.fallbackCause = fallbackErr;
+  combined.status = fallbackErr?.status ?? fallbackErr?.statusCode ?? err?.status ?? err?.statusCode;
+  combined.providerErrors = mergeProviderErrors(combined);
+  const partials = [err?.partialParts, fallbackErr?.partialParts]
+    .filter((parts) => parts && Object.keys(parts).length > 0)
+    .sort((a, b) => Object.keys(b).length - Object.keys(a).length)[0];
+  if (partials) {
+    const source = partials === err?.partialParts ? err : fallbackErr;
+    combined.partialParts = partials;
+    combined.partialTotal = source.partialTotal;
+    combined.partialSubgroupChars = source.partialSubgroupChars;
+  }
+  return combined;
 }
 
 /**
@@ -127,25 +183,50 @@ function mergeGroupResults(group: MapGroup, parts: MapResult[]): MapResult {
  * parse/truncation failure the group is split in half and each
  * half analyzed, never an identical retry of a too-large call.
  * 429s propagate as 429s so the pipeline requeues without
- * counting an attempt.
+ * counting an attempt. Every thrown error carries structured
+ * per-provider quota evidence (providerErrors) and, for Groq
+ * subgroups, the parts completed so far (partialParts) so the
+ * next slice resumes instead of restarting the group.
  */
 export async function analyzeGroup(
   group: MapGroup,
   provider: AnalysisProvider = group.index % 2 === 0 ? 'gemini' : 'groq',
   signal?: AbortSignal,
   depth = 0,
+  options: AnalyzeGroupOptions = {},
 ): Promise<MapResult> {
   if (provider === 'groq' && group.chars > GROQ_GROUP_MAX_CHARS) {
-    const parts: MapResult[] = [];
-    for (const sub of splitGroup(group, GROQ_GROUP_MAX_CHARS)) {
-      parts.push(await analyzeGroup(sub, 'groq', signal, depth + 1));
+    const subs = splitGroup(group, GROQ_GROUP_MAX_CHARS);
+    try {
+      const parts = await collectSubgroupParts<MapResult>(
+        subs.map((sub) => sub.chars),
+        options.resumeParts,
+        options.resumeSubgroupChars,
+        (i) => analyzeGroup(subs[i], 'groq', signal, depth + 1),
+        (i, result) => options.onPart?.(i, subs.length, result, subs.map((sub) => sub.chars)),
+      );
+      return mergeGroupResults(group, parts);
+    } catch (err: any) {
+      attachProviderError(err, 'groq');
+      // Minute-window and synthetic-bucket 429s requeue with the
+      // completed subgroup parts attached; only a DAILY Groq wall
+      // routes the whole group to Gemini (the old split branch had
+      // no fallback at all, so Groq daily-dead stranded the group
+      // even with Gemini healthy).
+      if (signal?.aborted || depth >= 2 || !isDailyQuotaError(err)) throw err;
+      console.error(`[Analysis] Group ${group.index} groq daily quota, falling back to gemini`);
+      try {
+        return await analyzeGroup(group, 'gemini', signal, depth + 1);
+      } catch (fallbackErr: any) {
+        throw combinedProviderError('groq', err, 'gemini', fallbackErr);
+      }
     }
-    return mergeGroupResults(group, parts);
   }
   try {
     return await analyzeGroupOnce(group, provider, signal);
   } catch (err: any) {
     if (signal?.aborted) throw err;
+    attachProviderError(err, provider, classifyProviderError(err));
     const isParse = /no JSON|truncat|unexpected|parse/i.test(String(err?.message || err));
     if (isParse && group.units.length >= 2 && depth < 2) {
       const mid = Math.ceil(group.units.length / 2);
@@ -174,19 +255,11 @@ export async function analyzeGroup(
     const fallback: AnalysisProvider = provider === 'gemini' ? 'groq' : 'gemini';
     console.error(`[Analysis] Group ${group.index} ${provider} failed (${err?.message || err}), falling back to ${fallback}`);
     try {
-      return await analyzeGroup(group, fallback, signal, depth + 1);
+      // Resume parts travel with a Groq fallback so subgroups
+      // finished in earlier slices are not re-bought.
+      return await analyzeGroup(group, fallback, signal, depth + 1, options);
     } catch (fallbackErr: any) {
-      // Preserve BOTH provider errors. Throwing only the fallback
-      // minute-window 429 erased the first provider's daily-quota
-      // evidence, so the pipeline requeued slices into a dead
-      // provider instead of completing degraded / routing around it.
-      const combined: any = new Error(
-        `${provider} failed: ${err?.message || err}; ${fallback} fallback failed: ${fallbackErr?.message || fallbackErr}`,
-      );
-      combined.cause = err;
-      combined.fallbackCause = fallbackErr;
-      combined.status = fallbackErr?.status ?? fallbackErr?.statusCode ?? err?.status ?? err?.statusCode;
-      throw combined;
+      throw combinedProviderError(provider, err, fallback, fallbackErr);
     }
   }
 }

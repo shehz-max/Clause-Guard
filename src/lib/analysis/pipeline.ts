@@ -8,9 +8,15 @@ import { validateCitedKeyDates } from '../key-dates';
 import { stripConfidence } from './coverage';
 import { generateNegotiationLanguage } from './negotiation-generator';
 import { calculateRiskScore } from './scorer';
-import { retryDelayMs, withTimeout } from './retry';
+import { withTimeout } from './retry';
 import { evidenceCoverage } from './evidence';
-import { INJECTION_RULE, wrapUntrusted, isRateLimitError, isDailyQuotaError, providerErrorText } from '../prompt-guard.ts';
+import { INJECTION_RULE, wrapUntrusted, isRateLimitError, providerErrorText } from '../prompt-guard.ts';
+import {
+  activeDailyDeadProviders,
+  rateLimitWallDecision,
+  routeProvider,
+  type DailyDeadMarks,
+} from './provider-quota.ts';
 import { verifyClaim } from '../claim-verify.ts';
 import { analyzeGroup, reduceSummary } from './group-analyzer';
 import { extractiveGroupResult } from './extractive';
@@ -74,8 +80,23 @@ interface AnalysisState {
   failed_groups: number[];
   reduce_attempts: number;
   slices: number;
+  /** Consecutive ZERO-PROGRESS rate-limit slices (field name kept
+   *  for state compatibility; progress resets it, synthetic Groq
+   *  bucket 429s never increment it, retryFailedOnly resets it). */
   rate_limit_slices?: number;
   last_error?: string | null;
+  failed_group_reasons?: Record<string, string>;
+  /** Completed Groq subgroup parts per group, resumed next slice
+   *  instead of discarding finished subgroups on a 429. */
+  partial_group_parts?: Record<string, {
+    total: number;
+    subgroup_chars: number[];
+    parts: Record<string, MapResult>;
+  }>;
+  /** Providers proven daily-quota-dead (provider -> first seen ms).
+   *  Remaining groups route to the healthy provider; only BOTH
+   *  daily-dead degrades the rest. */
+  daily_dead_providers?: DailyDeadMarks;
   last_call_at: number;
   next_attempt_at: number;
   lock_until: number;
@@ -246,6 +267,13 @@ export async function runAnalysisPipeline(
     state = row.metadata.state as AnalysisState;
     state.phase = 'mapping';
     state.slices = 0;
+    // A user retry starts with a fresh wall budget and fresh
+    // provider evidence: the cumulative counter used to carry over
+    // so the first scattered 429 on retry re-degraded the same
+    // groups, and yesterday's daily-dead mark trapped routing.
+    // Persisted subgroup parts are kept: they are finished work.
+    state.rate_limit_slices = 0;
+    state.daily_dead_providers = {};
     state.lock_until = 0;
     state.next_attempt_at = 0;
     for (const g of state.failed_groups) delete state.attempts[String(g)];
@@ -367,6 +395,8 @@ export async function runAnalysisPipeline(
         failed_steps: state.failed_groups.map((g) => `group_${g}`),
         degraded: state.failed_groups.length > 0,
         degraded_groups: state.failed_groups,
+        failed_group_reasons: state.failed_group_reasons || {},
+        last_error: state.last_error || null,
         completed_at: state.phase === 'complete' ? new Date().toISOString() : null,
       },
       ...finalFields,
@@ -451,37 +481,109 @@ export async function runAnalysisPipeline(
     // ---- MAP: parallel waves until the slice budget runs out ----
     const finished = () =>
       new Set(state.results.filter((r) => !r.provisional).map((r) => r.group_index));
+    const degradeRemaining = (reason: string) => {
+      for (const g of groups) {
+        if (finished().has(g.index)) continue;
+        state.failed_groups = [...new Set([...state.failed_groups, g.index])];
+        state.results = [...state.results.filter((r) => r.group_index !== g.index), extractiveGroupResult(g)];
+        if (!state.failed_group_reasons?.[String(g.index)]) {
+          state.failed_group_reasons = { ...(state.failed_group_reasons || {}), [String(g.index)]: reason };
+        }
+      }
+    };
     while (state.phase === 'mapping') {
       const done = finished();
       const pending = groups.filter((g) => !done.has(g.index));
       state.next_group = pending.length ? pending[0].index : groups.length;
       if (!pending.length) break;
       if (deadlineMs - Date.now() < MIN_GROUP_WINDOW_MS) break;
+      // Both providers already proven daily-dead in an earlier
+      // slice: no call can succeed today, degrade without burning
+      // quota. (Retry clears the marks, so a user retry retests.)
+      if (activeDailyDeadProviders(state.daily_dead_providers).length >= 2) {
+        console.error('[Analysis] Both providers daily-quota-dead; completing remaining groups extractive/degraded.');
+        degradeRemaining('Both providers daily quota exhausted');
+        await saveProgress();
+        break;
+      }
 
-      const wave = pending.slice(0, GROUP_CONCURRENCY);
+      // Route around a daily-dead provider to the healthy one.
+      // Groq-only waves run one group at a time: parallel Groq
+      // groups compete for the same TPM bucket and manufacture
+      // synthetic 429s (subgroup pairs are sized for one group).
+      const dailyDead = activeDailyDeadProviders(state.daily_dead_providers);
+      const waveSize = dailyDead.includes('gemini') && !dailyDead.includes('groq') ? 1 : GROUP_CONCURRENCY;
+      const wave = pending.slice(0, waveSize);
       state.last_call_at = Date.now();
+      let newSubgroupParts = 0;
       const outcomes = await Promise.allSettled(
-        wave.map((group) =>
-          withTimeout(
-            (signal) => analyzeGroup(group, group.index % 2 === 0 ? 'gemini' : 'groq', signal),
+        wave.map((group) => {
+          const preferred = group.index % 2 === 0 ? 'gemini' : 'groq';
+          const provider = routeProvider(preferred, state.daily_dead_providers);
+          const partial = state.partial_group_parts?.[String(group.index)];
+          return withTimeout(
+            (signal) => analyzeGroup(group, provider, signal, 0, {
+              resumeParts: partial?.parts,
+              resumeSubgroupChars: partial?.subgroup_chars,
+              onPart: (index, total, result, subgroupChars) => {
+                newSubgroupParts += 1;
+                const existing = state.partial_group_parts?.[String(group.index)];
+                state.partial_group_parts = {
+                  ...(state.partial_group_parts || {}),
+                  [String(group.index)]: {
+                    total,
+                    subgroup_chars: subgroupChars,
+                    parts: { ...(existing?.parts || {}), [String(index)]: result },
+                  },
+                };
+              },
+            }),
             Math.min(GROUP_CALL_TIMEOUT_MS, Math.max(5000, deadlineMs - Date.now() - 8000)),
             `group_${group.index}`,
-          ),
-        ),
+          );
+        }),
       );
 
       let rateLimited = false;
+      let waveProgress = newSubgroupParts > 0;
       const rateLimitErrors: any[] = [];
+      const succeededProviders = new Set<string>();
       outcomes.forEach((outcome, i) => {
         const group = wave[i];
         if (outcome.status === 'fulfilled') {
           const result = outcome.value;
           state.results = [...state.results.filter((r) => r.group_index !== group.index), result];
           state.next_attempt_at = 0;
+          waveProgress = true;
+          if (result.provider) succeededProviders.add(result.provider);
+          // Success clears the recorded failure reason and the
+          // persisted subgroup parts: a stale reason on a completed
+          // group read as still-failed in metadata/diagnosis.
+          if (state.failed_group_reasons) delete state.failed_group_reasons[String(group.index)];
+          if (state.partial_group_parts) delete state.partial_group_parts[String(group.index)];
+          state.failed_groups = state.failed_groups.filter((g) => g !== group.index);
           console.log(`[Analysis] Group ${group.index + 1}/${groups.length} done (${result.risks.length} risks, ${result.clauses.length} clauses, ${result.key_dates.length} dates)`);
           return;
         }
         const err: any = outcome.reason;
+        // Persist completed Groq subgroups carried on the error so
+        // the next slice resumes the remaining subgroups. New parts
+        // are wave progress even when the group is not finished.
+        if (err?.partialParts && Object.keys(err.partialParts).length > 0) {
+          const existing = state.partial_group_parts?.[String(group.index)];
+          const mergedParts = { ...(existing?.parts || {}), ...err.partialParts };
+          if (Object.keys(mergedParts).length > Object.keys(existing?.parts || {}).length) {
+            waveProgress = true;
+          }
+          state.partial_group_parts = {
+            ...(state.partial_group_parts || {}),
+            [String(group.index)]: {
+              total: err.partialTotal || existing?.total || Object.keys(mergedParts).length,
+              subgroup_chars: err.partialSubgroupChars || existing?.subgroup_chars || [],
+              parts: mergedParts,
+            },
+          };
+        }
         // A 429 is a provider minute-window, not a failed attempt:
         // it requeues with backoff and never exhausts the group
         // (three 429s used to permanently fail a group). Slice cap
@@ -492,6 +594,11 @@ export async function runAnalysisPipeline(
           : (state.attempts[String(group.index)] || 0) + 1;
         state.attempts[String(group.index)] = attempts;
         console.error(`[Analysis] Group ${group.index} attempt ${attempts}${rateLimitedErr ? ' (rate limited, not counted)' : ''} failed: ${err?.message || err}`);
+        // Persist the reason in state/metadata: console logs are
+        // unreachable (Vercel scope) and the row is deleted with the
+        // contract, so without this every failure was undiagnosable.
+        state.failed_group_reasons = { ...(state.failed_group_reasons || {}), [String(group.index)]: providerErrorText(err).slice(0, 300) };
+        state.last_error = providerErrorText(err).slice(0, 500);
         if (rateLimitedErr) { rateLimited = true; rateLimitErrors.push(err); }
         if (!rateLimitedErr && attempts >= MAX_GROUP_ATTEMPTS) {
           // Exhausted: honest extractive result (not empty, not
@@ -511,31 +618,54 @@ export async function runAnalysisPipeline(
         // longer aborts the whole analysis (the old behaviour).
       });
 
+      // A provider that just succeeded is not daily-dead, whatever
+      // an earlier slice recorded. Clearing happens before the wall
+      // decision merges this wave's daily evidence, so a provider
+      // that died DURING this wave still gets marked.
+      if (succeededProviders.size && state.daily_dead_providers) {
+        const marks = { ...state.daily_dead_providers };
+        for (const provider of succeededProviders) delete marks[provider as 'gemini' | 'groq'];
+        state.daily_dead_providers = marks;
+      }
+
+      // Wall decision (provider-quota.ts): the counter counts only
+      // consecutive zero-progress slices, synthetic bucket 429s
+      // never increment it, and remaining groups degrade only when
+      // BOTH providers are daily-dead or the zero-progress wall is
+      // hit. daily+minute requeues on the healthy provider's
+      // minute window and later waves route around the dead one.
+      const wall = rateLimited
+        ? rateLimitWallDecision({
+            errors: rateLimitErrors,
+            priorDailyDead: state.daily_dead_providers,
+            waveProgress,
+            priorSlices: state.rate_limit_slices || 0,
+            maxSlices: MAX_RATE_LIMIT_SLICES,
+          })
+        : null;
+      if (wall) {
+        state.rate_limit_slices = wall.nextSlices;
+        state.daily_dead_providers = wall.dailyDead;
+      } else if (waveProgress) {
+        state.rate_limit_slices = 0;
+      }
+
       state.lock_until = Date.now() + 55000;
       await saveProgress();
 
-      if (rateLimited && finished().size < groups.length) {
-        // Bounded 429 requeue: use the provider's REAL retry-after
-        // (the old code discarded it and always waited 15s), and
-        // terminate degraded after MAX_RATE_LIMIT_SLICES or on a
-        // daily-quota wall instead of looping to MAX_SLICES
-        // (60 slices = 25-50min stuck at 5/31 live).
-        state.rate_limit_slices = (state.rate_limit_slices || 0) + 1;
-        const realWait = Math.max(...rateLimitErrors.map((e) => retryDelayMs(e, 0)), 15000);
-        const dailyQuota = rateLimitErrors.some((e) => isDailyQuotaError(e));
+      if (rateLimited && wall && finished().size < groups.length) {
+        const dailyQuota = wall.bothProvidersDaily;
         state.last_error = providerErrorText(rateLimitErrors[0] || 'rate limited').slice(0, 500);
-        if (dailyQuota || state.rate_limit_slices >= MAX_RATE_LIMIT_SLICES) {
-          console.error(`[Analysis] Rate-limit wall (${dailyQuota ? 'daily quota' : `${state.rate_limit_slices} slices`}); completing remaining groups extractive/degraded.`);
-          for (const g of groups) {
-            if (finished().has(g.index)) continue;
-            state.failed_groups = [...new Set([...state.failed_groups, g.index])];
-            state.results = [...state.results.filter((r) => r.group_index !== g.index), extractiveGroupResult(g)];
-          }
+        if (wall.degrade) {
+          console.error(`[Analysis] Rate-limit wall (${dailyQuota ? 'both providers daily quota' : `${state.rate_limit_slices} zero-progress slices`}); completing remaining groups extractive/degraded.`);
+          degradeRemaining(dailyQuota
+            ? 'Both providers daily quota exhausted'
+            : 'Rate-limit wall: repeated zero-progress slices');
           state.next_attempt_at = 0;
           await saveProgress();
           break;
         }
-        const wait = Math.min(realWait, 120000);
+        const wait = wall.waitMs;
         state.next_attempt_at = Date.now() + wait;
         state.lock_until = 0;
         await saveProgress();

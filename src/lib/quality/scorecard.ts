@@ -6,12 +6,14 @@ export function computeQualityScorecard(messages: ScorecardMessage[]) {
   const answers = messages.filter(m => m.role === "assistant");
   const refusals = answers.filter(m => isRefusal(m.content)).length;
   const failures = answers.filter(m => isFailure(m.content)).length;
-  const cited = answers.filter(m => !isRefusal(m.content) && Array.isArray(m.citations) && m.citations.length > 0).length;
-  const nonRefusal = answers.length - refusals;
+  const cited = answers.filter(m => !isRefusal(m.content) && !isFailure(m.content) && Array.isArray(m.citations) && m.citations.length > 0).length;
   return {
     questions, answers: answers.length, refusals, failures, citedAnswers: cited,
     refusalRate: answers.length ? Math.round((refusals / answers.length) * 100) : null,
-    citationCoverage: nonRefusal ? Math.round((answers.filter(m => !isRefusal(m.content) && Array.isArray(m.citations) && m.citations.length > 0).length / nonRefusal) * 100) : null,
+    // Denominator is ALL answers: refusals/failures are not cited
+    // answers. Excluding them showed "100% cited" on the dashboard
+    // while half the Ask answers were NOT IN DOCUMENT (live retest).
+    citationCoverage: answers.length ? Math.round((cited / answers.length) * 100) : null,
     lastActivity: messages.map(m => m.created_at).filter(Boolean).sort().at(-1) || null,
     goldenTest: "not_recorded" as const,
   };

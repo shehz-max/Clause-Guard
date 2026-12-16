@@ -46,6 +46,8 @@ export interface MapGroup {
 export interface MapResult {
   group_index: number;
   chunk_ids: string[];
+  /** Provider that produced this result (clears its daily-dead mark). */
+  provider?: 'gemini' | 'groq';
   /** Instant extractive placeholder; replaced by the LLM result. */
   provisional?: boolean;
   summary_points: string[];
@@ -62,14 +64,83 @@ export const MAP_GROUP_MAX_CHARS = 12000;
 export const MAP_GROUP_MAX_UNITS = 8;
 
 /**
- * Provider routing sized to TPM (brutal-test fix): one 18k-char
- * group is ~4.5k input tokens + prompt + 1.6k output, which alone
- * busts Groq's stated 6,000 TPM. Gemini groups stay 18k; any group
- * routed to (or falling back to) Groq is split to <=9k chars
- * (~2.25k input + prompt + capped output fits one Groq minute),
- * and Groq calls are serialised/paced in group-analyzer.ts.
+ * Provider routing sized to TPM (brutal-test fix, resized in the
+ * 4-groups-fail fix): one 12k-char group alone busts Groq's stated
+ * 6,000 TPM, so any group routed to (or falling back to) Groq is
+ * split into subgroups. The old 6,000-char subgroup still failed:
+ * prompt template (~2,400 chars) + evidence headings made the real
+ * prompt ~8,600 chars (~2,150 tokens) plus the 1,600 output cap
+ * reserved ~3,750 tokens in the 5,500-token bucket, so the SECOND
+ * subgroup of every group always hit the synthetic bucket 429 and
+ * the first subgroup's result was discarded with it — the same
+ * groups failed on every retry.
+ *
+ * At 2,600 chars a subgroup prompt is ~5,200 chars (~1,300 tokens)
+ * plus the 1,200 output cap = ~2,500 reserved tokens, so a PAIR of
+ * subgroups fits one 5,500 TPM bucket window. Remaining subgroups
+ * resume from persisted parts (collectSubgroupParts below) instead
+ * of restarting the group.
  */
-export const GROQ_GROUP_MAX_CHARS = 6000;
+export const GROQ_GROUP_MAX_CHARS = 2600;
+/** Prompt template + evidence-block overhead around subgroup text. */
+export const GROQ_PROMPT_OVERHEAD_CHARS = 2600;
+/** Output cap reserved against the TPM bucket per Groq call. */
+export const GROQ_MAX_OUTPUT_TOKENS = 1200;
+/** In-process Groq bucket size (groq.ts: 6,000 TPM stated - 500). */
+export const GROQ_TPM_BUCKET_TOKENS = 5500;
+
+/** Reserved tokens for one Groq subgroup call (chars/4 + output cap,
+ *  the same estimate groq.ts estimateTokens reserves). */
+export function groqSubgroupReservedTokens(subgroupChars: number = GROQ_GROUP_MAX_CHARS): number {
+  return Math.ceil((subgroupChars + GROQ_PROMPT_OVERHEAD_CHARS) / 4) + GROQ_MAX_OUTPUT_TOKENS;
+}
+
+/**
+ * Run subgroup calls in order, resuming from already-completed
+ * parts and reporting each new part as it lands. On failure the
+ * completed parts are attached to the thrown error as
+ * `partialParts` (index -> result) plus `partialTotal` /
+ * `partialSubgroupChars`, so the pipeline can persist them and the
+ * next slice resumes the remaining subgroups instead of discarding
+ * finished work — the discard was half of the 4-groups loop.
+ * Resume parts are only honoured when the subgroup layout still
+ * matches exactly (same total and same per-subgroup chars).
+ */
+export async function collectSubgroupParts<T>(
+  subgroupChars: number[],
+  resumeParts: Record<string, T> | undefined,
+  resumeSubgroupChars: number[] | undefined,
+  runOne: (index: number) => Promise<T>,
+  onPart?: (index: number, result: T) => void,
+): Promise<T[]> {
+  const layoutMatches =
+    Array.isArray(resumeSubgroupChars) &&
+    resumeSubgroupChars.length === subgroupChars.length &&
+    resumeSubgroupChars.every((chars, i) => chars === subgroupChars[i]);
+  const parts: Record<string, T> = {};
+  if (layoutMatches && resumeParts) {
+    for (const [index, result] of Object.entries(resumeParts)) {
+      const i = Number(index);
+      if (Number.isInteger(i) && i >= 0 && i < subgroupChars.length && result) parts[index] = result;
+    }
+  }
+  try {
+    for (let i = 0; i < subgroupChars.length; i++) {
+      if (parts[String(i)]) continue;
+      const result = await runOne(i);
+      parts[String(i)] = result;
+      onPart?.(i, result);
+    }
+  } catch (err: any) {
+    if (err && typeof err === 'object') {
+      err.partialParts = { ...parts };
+      err.partialTotal = subgroupChars.length;
+      err.partialSubgroupChars = [...subgroupChars];
+    }
+    throw err;
+  }
+  return subgroupChars.map((_, i) => parts[String(i)]);
+}
 
 /** Split a group into provider-sized sub-groups, preserving every
  *  character and chunk id (oversized units are text-sliced). */

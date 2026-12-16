@@ -5,6 +5,7 @@ import { Download, FileText, Loader2, CheckCircle2 } from "lucide-react";
 import { motion } from "framer-motion";
 import type { AnalysisReport } from "@/lib/analysis/pdf-generator";
 import { format } from "date-fns";
+import { coverageNote } from "@/lib/contract-status";
 
 interface ExportButtonProps {
   document: any;
@@ -32,7 +33,9 @@ export function ExportButton({ document, analysis }: ExportButtonProps) {
         summary: analysis.summary || 'No summary available',
         overallRiskScore: analysis.overall_risk_score || 0,
         riskLevel: analysis.risk_level || 'Unknown',
-        coverageNote: analysis.metadata?.coverage_note,
+        // Split detailed vs extractive-fallback wording, never the
+        // stored note that counts fallback sections as reviewed.
+        coverageNote: coverageNote(analysis.metadata) || undefined,
         risks: (analysis.risks || []).map((risk: any) => ({
           title: risk.title,
           severity: risk.severity,
