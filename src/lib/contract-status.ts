@@ -326,6 +326,40 @@ export function deriveContractStatus(
   };
 }
 
+/**
+ * Failure-evidence snapshot for server logs. failed_group_reasons /
+ * attempts / slices live only in analyses.metadata, which is
+ * cascade-deleted with the contract (and deleted outright on
+ * reset), so a deleted contract took its diagnosis with it.
+ * Callers log this BEFORE delete/reset/retry clears the state;
+ * the log line survives the row. Reasons are already truncated
+ * at write time (300 chars); no document text is included.
+ */
+export function analysisEvidenceSnapshot(
+  metadata: Record<string, any> | null | undefined,
+  documentId: string,
+  event: string,
+): Record<string, any> {
+  const state = metadata?.state || {};
+  return {
+    event,
+    document_id: documentId,
+    phase: state.phase ?? metadata?.progress?.phase ?? null,
+    groups_total: state.groups_total ?? null,
+    failed_groups: state.failed_groups ?? metadata?.degraded_groups ?? [],
+    failed_group_reasons:
+      metadata?.failed_group_reasons ?? state.failed_group_reasons ?? {},
+    attempts: state.attempts ?? {},
+    tries: state.tries ?? {},
+    timeout_attempts: state.timeout_attempts ?? {},
+    slices: state.slices ?? null,
+    rate_limit_slices: state.rate_limit_slices ?? null,
+    last_error: metadata?.last_error ?? state.last_error ?? null,
+    started_at: state.started_at ?? null,
+    updated_at: state.updated_at ?? null,
+  };
+}
+
 /** Corrected coverage wording for a terminal analysis, for summary /
  *  risks / export surfaces that only hold the analysis row. */
 export function coverageNote(

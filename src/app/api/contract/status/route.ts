@@ -137,6 +137,19 @@ export async function GET(request: Request) {
       failed_groups: derived.failedGroups,
       degraded: derived.degraded,
       last_error: derived.lastError,
+      // Failure evidence, owner-scoped like the rest of this
+      // response. Reasons/attempts were stored in metadata but
+      // never exposed, so a partial contract could not be
+      // diagnosed from the API before deletion destroyed them.
+      failed_group_reasons:
+        analysisRow?.metadata?.failed_group_reasons ||
+        state?.failed_group_reasons || {},
+      group_attempts: state?.attempts || {},
+      group_tries: state?.tries || {},
+      group_timeout_attempts: state?.timeout_attempts || {},
+      slices: state?.slices ?? null,
+      rate_limit_slices: state?.rate_limit_slices ?? null,
+      next_attempt_at: state?.next_attempt_at || null,
       coverage: {
         total_sections: derived.coverage.totalSections,
         detailed_sections: derived.coverage.detailedSections,

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { AppError } from '@/lib/errors';
 import { requireUser, UUID_REGEX } from '@/lib/auth/require-user';
+import { analysisEvidenceSnapshot } from '@/lib/contract-status';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -28,6 +29,22 @@ export async function DELETE(
 
     if (fetchError || !document) {
       throw new AppError('Contract not found', 'NOT_FOUND', 404);
+    }
+
+    // Evidence preservation: the cascade below deletes the
+    // analyses row holding failed_group_reasons/attempts, which
+    // made every deleted partial contract undiagnosable. Snapshot
+    // it to the server log first (no document text included).
+    const { data: analysisRow } = await (supabase
+      .from('analyses') as any)
+      .select('metadata')
+      .eq('document_id', id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (analysisRow?.metadata) {
+      console.error('[AnalysisEvidence]', JSON.stringify(
+        analysisEvidenceSnapshot(analysisRow.metadata, id, 'contract-delete')));
     }
 
     // Atomic delete: one statement on documents, children removed

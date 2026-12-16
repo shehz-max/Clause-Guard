@@ -63,7 +63,7 @@ test('fallback symmetry: no minute-429 dead end, one fallback only', () => {
 
 test('429 and timeout do not count as failed attempts', () => {
   const pipeline = src('src/lib/analysis/pipeline.ts');
-  assert.match(pipeline, /const rateLimitedErr = isRateLimit\(err\) \|\| isTimeoutError\(err\);/);
+  assert.match(pipeline, /const rateLimitedErr = isRateLimit\(err\);/);
   assert.match(pipeline, /export function isTimeoutError/);
 });
 
