@@ -58,8 +58,10 @@ export interface CitationValidation {
 /**
  * Post-generation cite-or-refuse gate. A citation marker is evidence only
  * when it points at a retrieved chunk; invented/out-of-range markers are
- * removed, and an answer with no surviving citation (or with a factual
- * sentence carrying no citation) is rejected by the caller.
+ * removed. An answer with no surviving citation is rejected. Uncited
+ * factual sentences are DROPPED, not shown: refusing the whole answer
+ * because the model added one uncited intro sentence was a false
+ * refusal on clauses that plainly exist (hard-test termination).
  */
 export function validateAnswerCitations(text: string, citationCount: number): CitationValidation {
   const invalid = new Set<number>();
@@ -74,21 +76,27 @@ export function validateAnswerCitations(text: string, citationCount: number): Ci
     return marker;
   }).replace(/[ \t]{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
 
-  const sentences = cleaned
-    .split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/)
-    .map((part) => part.trim())
+  // Sentence split that does not break on clause numbers ("20.1"),
+  // decimals or abbreviations ("e.g.").
+  const masked = cleaned.replace(/(\d)\.(\d)/g, "$1\u0001$2").replace(/\b(e\.g|i\.e|U\.S|No|Mr|Ms|Dr)\./g, "$1\u0001");
+  const sentences = masked
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"\u201c\u2022])/)
+    .map((part) => part.replace(/\u0001/g, ".").trim())
     .filter(Boolean);
-  const uncitedSentences = sentences.filter((sentence) => {
+  const isUncitedClaim = (sentence: string) => {
     if (/\[\d+\]/.test(sentence)) return false;
-    // Headings/labels and explicit uncertainty are not factual claims.
     if (sentence.length < 25 || /^(not in document|i could not|the contract does not state)\b/i.test(sentence)) return false;
     return /[a-z]{3,}/i.test(sentence);
-  });
+  };
+  const uncitedSentences = sentences.filter(isUncitedClaim);
+  const kept = sentences.filter((sentence) => !isUncitedClaim(sentence));
+  const keptText = kept.join(" ").trim();
+  const keptCited = new Set([...keptText.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
 
   return {
-    valid: cited.size > 0 && uncitedSentences.length === 0,
-    text: cleaned,
-    citedNumbers: [...cited].sort((a, b) => a - b),
+    valid: keptCited.size > 0,
+    text: keptCited.size > 0 ? keptText : cleaned,
+    citedNumbers: [...keptCited].sort((a, b) => a - b),
     invalidNumbers: [...invalid].sort((a, b) => a - b),
     uncitedSentences,
   };

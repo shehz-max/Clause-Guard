@@ -2,7 +2,7 @@ import { generateText } from 'ai';
 import { parseLlmJson } from '../llm-json';
 import { models } from '../groq';
 import { createAdminClient } from '../supabase/server';
-import { ANALYSIS_LIMITS } from './coverage';
+import { ANALYSIS_LIMITS, selectEvenly } from './coverage';
 
 export interface BestPracticeComparison {
   topic: string;
@@ -50,13 +50,14 @@ BEST PRACTICES:
 ${bps.map(bp => `${bp.title}: ${bp.content}`).join('\n')}
 
 CONTRACT EXCERPT:
-${chunks.slice(0, ANALYSIS_LIMITS.comparisonChunks).map((c: any) => c.content).join('\n')}
+${selectEvenly(chunks, ANALYSIS_LIMITS.comparisonChunks).map((c: any) => String(c.content || '').slice(0, 800)).join('\n')}
 `;
 
   try {
     const { text } = await generateText({
       model: models.fast,
       prompt: prompt,
+      maxTokens: 700,
     });
     let comparisons = parseLlmJson(text) as BestPracticeComparison[];
 

@@ -38,6 +38,7 @@ ${textContext}
     const { text } = await generateText({
       model: models.fast,
       prompt: prompt,
+      maxTokens: 500,
     });
     const result = parseLlmJson(text) as ContractSummary;
     

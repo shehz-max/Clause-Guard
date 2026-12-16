@@ -2,6 +2,9 @@ import { generateText } from 'ai';
 import { models } from '../groq';
 import { ChunkMatch } from './hybrid-search';
 import { parseLlmJson } from '../llm-json';
+import { lexicalRank, queryTerms } from './relevance';
+
+export { lexicalRank } from './relevance';
 
 /**
  * Stage 2 RAG: Reranker
@@ -14,10 +17,10 @@ export async function rerankLegalChunks(
   chunks: ChunkMatch[], 
   limit: number = 4
 ): Promise<ChunkMatch[]> {
-  if (chunks.length <= limit) return chunks;
+  if (chunks.length <= limit) return lexicalRank(query, chunks);
 
   // Prepare chunks for evaluation with clear IDs
-  const chunksToEvaluate = chunks.map((c, i) => `[ID: ${i}]\n${c.content}\n`).join('---\n');
+  const chunksToEvaluate = chunks.map((c, i) => `[ID: ${i}] ${c.clause_title || ''}\n${c.content.slice(0, 600)}\n`).join('---\n');
 
   const prompt = `You are an elite Legal Context Filter. 
 User Query: "${query}"
@@ -41,12 +44,13 @@ Do not explain. No markdown. Just the array.`;
     const { text } = await generateText({
       model: models.fast,
       prompt,
+      maxTokens: 100,
     });
 
     // Parse IDs - be resilient to markdown wrapping
     const topIndices: number[] = parseLlmJson<number[]>(text);
 
-    if (!Array.isArray(topIndices)) return chunks.slice(0, limit);
+    if (!Array.isArray(topIndices)) return lexicalRank(query, chunks).slice(0, limit);
 
     // Map back to original chunk objects
     const seen = new Set<number>();
@@ -54,10 +58,13 @@ Do not explain. No markdown. Just the array.`;
       .filter(index => Number.isInteger(index) && index >= 0 && index < chunks.length && !seen.has(index) && seen.add(index))
       .map(index => chunks[index]);
 
-    return reranked.length > 0 ? reranked.slice(0, limit) : chunks.slice(0, limit);
+    const top = reranked.length > 0 ? reranked.slice(0, limit) : lexicalRank(query, chunks).slice(0, limit);
+    const titleMatch = lexicalRank(query, chunks).find((c) => queryTerms(query).some((t) => (c.clause_title || '').toLowerCase().includes(t)));
+    if (titleMatch && !top.includes(titleMatch)) top[top.length - 1] = titleMatch;
+    return top;
   } catch (error) {
     console.error('Legal Reranker Error:', error);
-    // Fallback: return original top results
-    return chunks.slice(0, limit);
+    // Fallback: lexical top results, never an arbitrary head slice.
+    return lexicalRank(query, chunks).slice(0, limit);
   }
 }

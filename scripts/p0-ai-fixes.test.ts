@@ -120,8 +120,8 @@ test('coverage is complete only when every step saw the whole contract', () => {
   assert.equal(large.risk_chunks_reviewed, ANALYSIS_LIMITS.riskChunks);
   assert.equal(large.clause_chunks_reviewed, ANALYSIS_LIMITS.clauseChunks);
   assert.equal(large.summary_chars_reviewed, ANALYSIS_LIMITS.summaryChars);
-  assert.ok(large.coverage_note.includes(`first ${ANALYSIS_LIMITS.riskChunks} of 40 sections`));
-  assert.ok(large.coverage_note.includes('Later sections were not reviewed'));
+  assert.ok(large.coverage_note.includes(`${ANALYSIS_LIMITS.riskChunks} of 40 sections selected across`));
+  assert.ok(large.coverage_note.includes('Not every section was reviewed'));
 });
 
 test('stripConfidence removes confidence and keeps everything else', () => {
