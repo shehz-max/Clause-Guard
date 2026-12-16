@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { FileText, ArrowRight } from "lucide-react";
 import { DeleteContractButton } from "@/components/dashboard/delete-contract-button";
+import { computeQualityScorecard } from "@/lib/quality/scorecard";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your contracts | ClauseGuard" };
@@ -53,6 +54,11 @@ export default async function DashboardPage({
     docs = (data as Doc[]) || [];
   }
 
+  let scorecard = computeQualityScorecard([]);
+  if (user && docs.length) {
+    const { data: chatRows } = await (supabase.from("chat_messages") as any).select("role, content, citations, created_at").in("document_id", docs.map(d => d.id)).order("created_at", { ascending: true });
+    scorecard = computeQualityScorecard(chatRows || []);
+  }
   const ready = docs.filter((d) => d.status === "analyzed").length;
   const processing = docs.filter((d) => !["analyzed", "failed", "error"].includes(d.status)).length;
   const attention = docs.filter((d) => ["failed", "error"].includes(d.status)).length;
@@ -111,6 +117,15 @@ export default async function DashboardPage({
         ))}
       </div>
 
+      <section className="cg-card p-5 mb-6" aria-label="Workspace quality scorecard">
+        <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl text-[#171b22]">Quality scorecard</h2><p className="text-sm text-[#5c6470]">Measured workspace activity, not an accuracy claim. Golden-question test: not recorded yet.</p></div><span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#f7ecd4] text-[#9a6206] h-fit">Golden test pending</span></div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-5 text-sm">
+          <div><p className="text-[#5c6470]">Questions</p><p className="cg-serif text-3xl">{scorecard.questions}</p></div>
+          <div><p className="text-[#5c6470]">Citation coverage</p><p className="cg-serif text-3xl">{scorecard.citationCoverage === null ? "—" : `${scorecard.citationCoverage}%`}</p></div>
+          <div><p className="text-[#5c6470]">Refusal rate</p><p className="cg-serif text-3xl">{scorecard.refusalRate === null ? "—" : `${scorecard.refusalRate}%`}</p></div>
+          <div><p className="text-[#5c6470]">Cited answers</p><p className="cg-serif text-3xl">{scorecard.citedAnswers}</p></div>
+        </div>
+      </section>
       <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter contracts">
         {filters.map((f) => (
           <Link

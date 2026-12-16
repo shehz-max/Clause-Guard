@@ -33,8 +33,21 @@ export function SummaryPanel({ analysis }: { analysis: any }) {
     }
   ];
 
+  const coverageNote = analysis.metadata?.coverage_note;
+  const coverageComplete = analysis.metadata?.coverage_complete;
+
   return (
     <div className="space-y-8">
+      {/* Coverage honesty: analysis reads a bounded head of long
+          contracts; say exactly what was reviewed. */}
+      <div className={`rounded-2xl border px-5 py-4 text-sm leading-relaxed ${
+        coverageComplete
+          ? "bg-[#e7f2ea] border-[#cfe3d4] text-[#2c4a35]"
+          : "bg-[#f7ecd4] border-[#e8d9ae] text-[#5c4a12]"
+      }`}>
+        <span className="font-semibold">{coverageComplete ? "Full review. " : "Coverage. "}</span>
+        {coverageNote || "Coverage details were not recorded for this analysis. Re-run analysis to record exactly which sections were reviewed."}
+      </div>
       {/* Executive Summary Card */}
       <motion.div 
         initial={{ opacity: 0, y: 20 }}

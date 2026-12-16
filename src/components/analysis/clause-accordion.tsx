@@ -1,23 +1,6 @@
-import { Check, X, FileText, Scale, AlertTriangle, CheckCircle2, Copy, Eye, EyeOff, HelpCircle } from "lucide-react";
+import { Check, X, FileText, Scale, AlertTriangle, CheckCircle2, Copy, Eye, EyeOff } from "lucide-react";
 import { motion } from "framer-motion";
 import { useState } from "react";
-
-function ConfidenceBadge({ confidence }: { confidence: number }) {
-  const getConfidenceColor = (conf: number) => {
-    if (conf >= 85) return { bg: 'bg-[#e7f2ea]', text: 'text-[#1e7a44]', label: 'High confidence' };
-    if (conf >= 70) return { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Good confidence' };
-    return { bg: 'bg-[#f7ecd4]', text: 'text-[#9a6206]', label: 'Review recommended' };
-  };
-  
-  const colors = getConfidenceColor(confidence);
-  
-  return (
-    <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${colors.bg}`} title={colors.label}>
-      <span className={`text-xs font-semibold ${colors.text}`}>{confidence}%</span>
-      <HelpCircle className={`w-3 h-3 ${colors.text}`} />
-    </div>
-  );
-}
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -78,9 +61,6 @@ function ClauseCard({ clause }: { clause: any }) {
               {clause.is_standard ? <Check className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
               {clause.is_standard ? 'Standard' : 'Non-Standard'}
             </span>
-            {clause.confidence !== undefined && (
-              <ConfidenceBadge confidence={clause.confidence} />
-            )}
           </div>
           <motion.div
             animate={{ rotate: expanded ? 180 : 0 }}
@@ -164,11 +144,6 @@ function ComparisonCard({ comparison }: { comparison: any }) {
         <div className="flex-1">
           <div className="text-xs text-[#8a919d] mb-1 font-medium uppercase tracking-wider">Topic</div>
           <div className="font-semibold text-[#171b22]">{comparison.topic}</div>
-          {comparison.confidence !== undefined && (
-            <div className="mt-1">
-              <ConfidenceBadge confidence={comparison.confidence} />
-            </div>
-          )}
         </div>
         <span className={`text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 w-fit ${
           comparison.alignment === 'aligned' ? 'bg-[#e7f2ea] text-[#1e7a44] border border-[#e7f2ea]' :
@@ -251,7 +226,7 @@ export function ClauseAccordion({
             </div>
             <div>
               <h2 className="text-xl font-bold text-[#171b22]">Clause Breakdown</h2>
-              <p className="text-sm text-[#5c6470]">Detailed analysis with confidence scores</p>
+              <p className="text-sm text-[#5c6470]">Plain-English breakdown of each reviewed clause</p>
             </div>
           </div>
           <button

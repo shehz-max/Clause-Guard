@@ -2,6 +2,8 @@ import { hybridSearchChunks } from './hybrid-search';
 import { generateCitationMap, formatContextWithCitations } from './citations';
 import { rerankLegalChunks } from './reranker';
 import { evaluateRetrievalRelevance } from './corrective-rag';
+import { toCheckedSections, type CheckedSection } from './refusal';
+import type { ChunkMatch } from './hybrid-search';
 
 export type RagRefusal = 'not_in_document' | null;
 
@@ -20,6 +22,8 @@ export async function processRagQuery(query: string, documentId: string) {
       baseChunks: [],
       refusal: 'not_in_document' as RagRefusal,
       promptContext: '',
+      checkedSections: [] as CheckedSection[],
+      closestClause: null as ChunkMatch | null,
     };
   }
 
@@ -27,11 +31,16 @@ export async function processRagQuery(query: string, documentId: string) {
   const relevantChunks = await evaluateRetrievalRelevance(query, rerankedChunks);
 
   if (relevantChunks.length === 0) {
+    // Refusal shows its work: the sections the gate actually checked
+    // and the nearest retrieved clause (cited as [1] by the caller).
+    const closestClause = rerankedChunks[0] ?? initialChunks[0] ?? null;
     return {
-      citationMap: {},
+      citationMap: closestClause ? generateCitationMap([closestClause]) : {},
       baseChunks: [],
       refusal: 'not_in_document' as RagRefusal,
       promptContext: '',
+      checkedSections: toCheckedSections(rerankedChunks),
+      closestClause,
     };
   }
 
@@ -43,6 +52,8 @@ export async function processRagQuery(query: string, documentId: string) {
     baseChunks: relevantChunks,
     refusal: null as RagRefusal,
     promptContext: `DOCUMENT CONTEXT EXCERPTS:\n${contextText}`,
+    checkedSections: toCheckedSections(relevantChunks),
+    closestClause: null as ChunkMatch | null,
   };
 }
 

@@ -133,7 +133,7 @@ const CLAUSES = [
 
 function Chips({ active, onPick }: { active: Key; onPick: (k: Key) => void }) {
   return (
-    <div className="chips" role="group" aria-label="Sample questions">
+    <div className="chips" role="group" aria-label="Scripted sample questions">
       {(Object.keys(DATA) as Key[]).map((k) => (
         <button
           key={k}
@@ -151,7 +151,8 @@ function Chips({ active, onPick }: { active: Key; onPick: (k: Key) => void }) {
 }
 
 /**
- * Hero + interactive labelled sample. Initial state (cited §7.2 answer) is
+ * Hero + interactive scripted sample (preset Q&As, not live RAG).
+ * Initial state (cited §7.2 answer) is
  * fully rendered server-side; interaction replays typing/highlight and can
  * show the §8.1 citation or the non-compete refusal.
  */
@@ -203,16 +204,16 @@ export function HeroSample() {
           <a className="btn btn-ghost" href="#trust">See it refuse</a>
         </div>
         <p className="fine-line">
-          Try the labelled sample below first. Setup is done per client. Not legal advice.
+          Scripted sample: preset questions, not live AI. Per-client setup. Not legal advice.
         </p>
         <Chips active={active} onPick={play} />
       </div>
 
       <div className="stage">
-        <section className="doc" id="sample" aria-label="Sample contract with cited answer">
+        <section className="doc" id="sample" aria-label="Scripted sample contract with cited answer">
           <div className="doc-head">
             <span className="t">MASTER SERVICES AGREEMENT · EXCERPT</span>
-            <span className="sample">SAMPLE CONTRACT</span>
+            <span className="sample">SCRIPTED SAMPLE</span>
           </div>
           <div className="doc-body">
             <div className="margin-note" aria-hidden="true">{d.note}</div>

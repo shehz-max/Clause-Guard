@@ -7,8 +7,7 @@ export interface AnalysisReport {
   summary: string;
   overallRiskScore: number;
   riskLevel: string;
-  overallConfidence: number;
-  benchmarkScore: number;
+  coverageNote?: string;
   risks: RiskData[];
   clauses: ClauseData[];
   keyDates: KeyDateData[];
@@ -20,7 +19,6 @@ export interface RiskData {
   severity: string;
   description: string;
   recommendation: string;
-  confidence: number;
   negotiation?: {
     suggested_replacement: string;
     explanation: string;
@@ -146,13 +144,14 @@ export async function generatePDFReport(data: AnalysisReport): Promise<Blob> {
   doc.setFontSize(10);
   doc.text(`Risk Level: ${data.riskLevel.toUpperCase()}`, margin + 45, yPos + 8);
   
-  // Confidence
-  doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
-  doc.text(`AI Confidence: ${data.overallConfidence}%`, margin + 45, yPos + 14);
-  
-  // Benchmark
-  doc.setTextColor(accentColor[0], accentColor[1], accentColor[2]);
-  doc.text(`Industry Benchmark: ${data.benchmarkScore}%`, margin + 100, yPos + 8);
+  // Coverage honesty: state how much of the contract was reviewed.
+  if (data.coverageNote) {
+    doc.setTextColor(darkColor[0], darkColor[1], darkColor[2]);
+    doc.setFontSize(8);
+    doc.splitTextToSize(data.coverageNote, pageWidth - margin - 55)
+      .slice(0, 4)
+      .forEach((line: string, i: number) => doc.text(line, margin + 45, yPos + 14 + i * 4));
+  }
   
   yPos += 35;
   
@@ -213,9 +212,6 @@ export async function generatePDFReport(data: AnalysisReport): Promise<Blob> {
     const severityText = risk.severity.toUpperCase();
     doc.text(severityText, margin + 140, yPos + 8);
     
-    // Confidence
-    doc.setTextColor(lightGray[0], lightGray[1], lightGray[2]);
-    doc.text(`${risk.confidence}%`, margin + 160, yPos + 8);
     
     // Description
     doc.setFontSize(9);

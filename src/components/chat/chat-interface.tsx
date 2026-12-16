@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from "ai/react";
-import { Send, Bot, User, Loader2, Sparkles, MessageSquare, Copy, MapPin, Hash, AlertCircle, RefreshCw } from "lucide-react";
+import { Send, Bot, User, Loader2, Sparkles, MessageSquare, Copy, MapPin, Hash, AlertCircle, RefreshCw, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -19,11 +19,27 @@ interface CitationTarget {
   clause_title?: string | null;
 }
 
+// Parse the citation map persisted with a saved message. Anything
+// malformed is dropped: a citation with no verified target renders as
+// plain text, never as a button to some other answer's clause.
+function parsePersistedCitations(raw: unknown): CitationTarget[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((c: any) => c && typeof c.chunk_id === "string" && Number.isFinite(c.citation_number))
+    .map((c: any) => ({
+      index: c.citation_number - 1,
+      chunk_id: c.chunk_id,
+      page_number: c.page_number ?? null,
+      clause_title: c.clause_title ?? null,
+    }))
+    .sort((a, b) => a.index - b.index);
+}
+
 // Ask tab. Cite-or-refuse is enforced server-side; this UI renders the
 // server's real citation map (X-Citation-Map header) and jumps to the
 // exact chunk in the Document tab. No invented page numbers, no
 // fabricated source text, no dead buttons.
-export function ChatInterface({ documentId, chunks = [] }: { documentId: string; chunks?: ChunkRef[] }) {
+export function ChatInterface({ documentId, documentName = "Contract", chunks = [] }: { documentId: string; documentName?: string; chunks?: ChunkRef[] }) {
   const pendingCitations = useRef<CitationTarget[]>([]);
   const [citationsByMessage, setCitationsByMessage] = useState<Record<string, CitationTarget[]>>({});
   const [latestCitations, setLatestCitations] = useState<CitationTarget[]>([]);
@@ -38,7 +54,10 @@ export function ChatInterface({ documentId, chunks = [] }: { documentId: string;
       const header = response.headers.get("X-Citation-Map");
       if (!header) { pendingCitations.current = []; return; }
       try {
-        const decoded = JSON.parse(atob(header));
+        // Header is base64 of UTF-8 JSON; atob alone mojibakes
+        // non-ASCII clause titles.
+        const bytes = Uint8Array.from(atob(header), (c) => c.charCodeAt(0));
+        const decoded = JSON.parse(new TextDecoder().decode(bytes));
         pendingCitations.current = Object.entries(decoded).map(([k, v]: [string, any]) => ({
           index: parseInt(k, 10) - 1,
           chunk_id: v.chunk_id,
@@ -68,12 +87,21 @@ export function ChatInterface({ documentId, chunks = [] }: { documentId: string;
       .then((data) => {
         const saved = data?.messages || [];
         if (saved.length > 0) {
-          setMessages(saved.map((m: any, i: number) => ({
-            id: `saved-${i}`,
+          const restored = saved.map((m: any, i: number) => ({
+            id: typeof m.id === "string" ? m.id : `saved-${i}`,
             role: m.role,
             content: m.content,
             createdAt: m.created_at ? new Date(m.created_at) : undefined,
-          })));
+            citations: parsePersistedCitations(m.citations),
+          }));
+          setMessages(restored.map(({ citations: _c, ...m }: any) => m));
+          const byMessage: Record<string, CitationTarget[]> = {};
+          for (const m of restored) {
+            if (m.citations.length > 0) byMessage[m.id] = m.citations;
+          }
+          setCitationsByMessage(byMessage);
+          const lastCited = [...restored].reverse().find((m: any) => m.citations.length > 0);
+          if (lastCited) setLatestCitations(lastCited.citations);
         }
       })
       .catch(() => {});
@@ -87,12 +115,27 @@ export function ChatInterface({ documentId, chunks = [] }: { documentId: string;
   const chunkById = new Map(chunks.map((c) => [c.id, c]));
 
   const jumpToCitation = (messageId: string, citationIndex: number) => {
-    const map = citationsByMessage[messageId] || latestCitations;
+    // Only this message's own map. No latest-answer fallback: that
+    // highlighted the wrong clause for older answers after a refresh.
+    const map = citationsByMessage[messageId] || [];
     const target = map.find((c) => c.index === citationIndex);
+    if (!target) return;
     setActiveCitation(citationIndex);
     window.dispatchEvent(new CustomEvent("citation-click", {
       detail: { citationIndex, chunkId: target?.chunk_id, citationMap: map },
     }));
+  };
+
+  const exportEvidencePack = async () => {
+    const { buildEvidencePack } = await import("@/lib/evidence-pack");
+    const citations = Object.fromEntries(Object.entries(citationsByMessage).map(([id, cites]) => [id, cites.map(c => ({ ...c, excerpt: chunkById.get(c.chunk_id)?.content || null }))]));
+    const text = buildEvidencePack({ documentName, exportedAt: new Date(), messages, citationsByMessage: citations, messageIds: messages.map(m => m.id) });
+    const { jsPDF } = await import("jspdf");
+    const pdf = new jsPDF({ unit: "pt", format: "a4" });
+    const lines = pdf.splitTextToSize(text, 500);
+    let y = 48;
+    for (const line of lines) { if (y > 790) { pdf.addPage(); y = 48; } pdf.text(line, 48, y); y += 15; }
+    pdf.save(`${documentName.replace(/\.[^.]+$/, "")}-evidence-pack.pdf`);
   };
 
   const copyAnswer = async (id: string, content: string) => {
@@ -115,8 +158,11 @@ export function ChatInterface({ documentId, chunks = [] }: { documentId: string;
       const match = part.match(/\[(\d+)\]/);
       if (!match) return <span key={i}>{part}</span>;
       const index = parseInt(match[1], 10) - 1;
-      const map = citationsByMessage[messageId] || latestCitations;
+      const map = citationsByMessage[messageId] || [];
       const target = map.find((c) => c.index === index);
+      // No verified target for this message (e.g. history saved before
+      // citation persistence): show the marker as plain text.
+      if (!target) return <span key={i}>{part}</span>;
       const chunk = target ? chunkById.get(target.chunk_id) : undefined;
       const title = target?.clause_title || chunk?.clause_title;
       const page = target?.page_number ?? chunk?.page_number;
@@ -158,6 +204,7 @@ export function ChatInterface({ documentId, chunks = [] }: { documentId: string;
             <h3 className="font-bold text-[#171b22] text-lg">Ask this contract</h3>
             <p className="text-sm text-[#5c6470]">Every answer cites its clause, or refuses. It never guesses.</p>
           </div>
+          {messages.length > 0 && <button onClick={exportEvidencePack} className="ml-auto inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#0a0d12] text-white text-xs font-semibold"><Download className="w-3.5 h-3.5" /> Evidence pack</button>}
           {latestCitations.length > 0 && (
             <div className="ml-auto hidden sm:flex items-center gap-1 p-2 bg-[#f4f2ec] rounded-lg">
               <Hash className="w-3 h-3 text-[#8a919d]" />

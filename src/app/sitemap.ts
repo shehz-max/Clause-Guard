@@ -10,6 +10,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
+      url: "https://clause-guard-rho.vercel.app/trust",
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
       url: "https://clause-guard-rho.vercel.app/privacy",
       lastModified,
       changeFrequency: "yearly",

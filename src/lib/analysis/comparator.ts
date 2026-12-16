@@ -1,6 +1,7 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
 import { createAdminClient } from '../supabase/server';
+import { ANALYSIS_LIMITS } from './coverage';
 
 export interface BestPracticeComparison {
   topic: string;
@@ -49,7 +50,7 @@ BEST PRACTICES:
 ${bps.map(bp => `${bp.title}: ${bp.content}`).join('\n')}
 
 CONTRACT EXCERPT:
-${chunks.slice(0, 10).map((c: any) => c.content).join('\n')}
+${chunks.slice(0, ANALYSIS_LIMITS.comparisonChunks).map((c: any) => c.content).join('\n')}
 `;
 
   try {

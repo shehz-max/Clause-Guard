@@ -163,7 +163,7 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
           )}
           {activeTab === "risks" && (
             <motion.div key="risks" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="p-4 sm:p-6 lg:p-8">
-              {analysis ? <RiskTable risks={analysis?.risks || []} /> : processingPanel}
+              {analysis ? <RiskTable risks={analysis?.risks || []} coverageNote={analysis?.metadata?.coverage_note} /> : processingPanel}
             </motion.div>
           )}
           {activeTab === "clauses" && (
@@ -194,7 +194,7 @@ export function ContractTabs({ document, analysis }: { document: any; analysis: 
         {/* Ask stays mounted so switching tabs never wipes the conversation */}
         <div className={activeTab === "chat" ? "h-full flex flex-col p-4 sm:p-6 lg:p-8" : "hidden"}>
           {hasChunks ? (
-            <ChatInterface documentId={document.id} chunks={chunks} />
+            <ChatInterface documentId={document.id} documentName={document.filename} chunks={chunks} />
           ) : (
             <div className="p-4 sm:p-6 lg:p-8">{processingPanel}</div>
           )}

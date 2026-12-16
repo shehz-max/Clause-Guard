@@ -1,6 +1,8 @@
 import { streamText } from 'ai';
 import { createGroq } from '@ai-sdk/groq';
 import { processRagQuery } from '../../../lib/rag/retriever';
+import { toPersistedCitations, type PersistedCitation } from '../../../lib/rag/citations';
+import { buildRefusalText, type CheckedSection } from '../../../lib/rag/refusal';
 import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -14,6 +16,41 @@ function getGroqClient() {
   return createGroq({
     apiKey: process.env.GROQ_API_KEY,
   });
+}
+
+// Persist an assistant message with its citation map, so citations
+// survive a refresh pointing at the exact chunk they were issued for.
+// Falls back to a citation-less insert if the citations column is not
+// present yet (migration 010), so the message itself is never lost.
+async function insertAssistantMessage(
+  supabase: ReturnType<typeof createAdminClient>,
+  documentId: string,
+  content: string,
+  citations: PersistedCitation[],
+) {
+  const { error } = await supabase.from('chat_messages').insert({
+    document_id: documentId,
+    role: 'assistant',
+    content,
+    citations,
+  });
+  if (!error) return;
+  console.error('Failed to save assistant message with citations, retrying without:', error);
+  const { error: retryError } = await supabase.from('chat_messages').insert({
+    document_id: documentId,
+    role: 'assistant',
+    content,
+  });
+  if (retryError) console.error('Failed to save assistant message:', retryError);
+}
+
+function citationHeaderValue(citations: PersistedCitation[]): string {
+  return Buffer.from(JSON.stringify(
+    Object.fromEntries(citations.map((c) => [String(c.citation_number), {
+      chunk_id: c.chunk_id, page_number: c.page_number, clause_title: c.clause_title,
+      char_start: c.char_start, char_end: c.char_end,
+    }]))
+  )).toString('base64');
 }
 
 export async function POST(req: Request) {
@@ -82,6 +119,8 @@ export async function POST(req: Request) {
     let promptContext = '';
     let citationMap: Record<string, any> = {};
     let refusal: string | null = null;
+    let checkedSections: CheckedSection[] = [];
+    let closestClause: any = null;
     
     try {
       const ragResult = await Promise.race([
@@ -94,6 +133,8 @@ export async function POST(req: Request) {
       promptContext = ragResult.promptContext;
       citationMap = ragResult.citationMap;
       refusal = ragResult.refusal;
+      checkedSections = ragResult.checkedSections;
+      closestClause = ragResult.closestClause;
       console.log(`[AI Copilot] Step 1 complete - ${Object.keys(citationMap).length} citations`);
     } catch (ragError: any) {
       // Fail closed: retrieval failure is a refusal, never a
@@ -103,18 +144,25 @@ export async function POST(req: Request) {
     }
 
     if (refusal || !promptContext) {
+      // A not-in-document refusal shows which sections were checked and
+      // cites the nearest clause as [1]; a retrieval failure claims
+      // neither, because the search never completed.
+      const refusalCitations = refusal === 'retrieval_failed'
+        ? []
+        : toPersistedCitations(citationMap);
       const refusalText = refusal === 'retrieval_failed'
         ? 'I could not search this contract just now, so I will not guess. Please try again in a moment.'
-        : 'NOT IN DOCUMENT: this contract does not contain information that answers that question.';
-      await supabase.from('chat_messages').insert({
-        document_id: documentId,
-        role: 'assistant',
-        content: refusalText,
-      });
+        : buildRefusalText(checkedSections, closestClause);
+      await insertAssistantMessage(supabase, documentId, refusalText, refusalCitations);
       // AI SDK data-stream protocol: one text part.
-      return new Response(`0:${JSON.stringify(refusalText)}\n`, {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Refusal': refusal || 'not_in_document' },
-      });
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Refusal': refusal || 'not_in_document',
+      };
+      if (refusalCitations.length > 0) {
+        headers['X-Citation-Map'] = citationHeaderValue(refusalCitations);
+      }
+      return new Response(`0:${JSON.stringify(refusalText)}\n`, { headers });
     }
 
     // Build system prompt
@@ -148,23 +196,15 @@ ${promptContext}
       messages: messages,
       temperature: 0.1,
       onFinish: async ({ text }) => {
-        const { error } = await supabase.from('chat_messages').insert({
-          document_id: documentId,
-          role: 'assistant',
-          content: text,
-        });
-        if (error) console.error('Failed to save assistant message:', error);
+        await insertAssistantMessage(
+          supabase, documentId, text, toPersistedCitations(citationMap),
+        );
       },
     });
 
     console.log(`[AI Copilot] Step 3: Streaming response (${Date.now() - startTime}ms elapsed)`);
     
-    const citationHeader = Buffer.from(JSON.stringify(
-      Object.fromEntries(Object.entries(citationMap).map(([k, v]: [string, any]) => [k, {
-        chunk_id: v.id, page_number: v.page_number, clause_title: v.clause_title,
-        char_start: v.char_start, char_end: v.char_end,
-      }]))
-    )).toString('base64');
+    const citationHeader = citationHeaderValue(toPersistedCitations(citationMap));
     return result.toDataStreamResponse({ headers: { 'X-Citation-Map': citationHeader } });
 
   } catch (error: any) {
@@ -197,11 +237,23 @@ export async function GET(req: Request) {
 
     const supabase = createAdminClient();
     
-    const { data: messages, error } = await supabase
+    let { data: messages, error } = await supabase
       .from('chat_messages')
-      .select('role, content, created_at')
+      .select('id, role, content, citations, created_at')
       .eq('document_id', documentId)
       .order('created_at', { ascending: true });
+
+    if (error) {
+      // citations column not applied yet (migration 010): history still
+      // loads, just without citation maps. Never invent a map.
+      const fallback = await supabase
+        .from('chat_messages')
+        .select('id, role, content, created_at')
+        .eq('document_id', documentId)
+        .order('created_at', { ascending: true });
+      messages = fallback.data as typeof messages;
+      error = fallback.error;
+    }
 
     if (error) {
       console.error('Error fetching chat messages:', error);

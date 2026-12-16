@@ -9,6 +9,7 @@ import { waitUntil } from '@vercel/functions'
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit'
 import { requireUser } from '@/lib/auth/require-user'
 import { EMBEDDING_DIMENSION } from '@/lib/gemini'
+import { assessIngestion, normalizeForDuplicate } from '@/lib/ingestion-quality'
 
 export const maxDuration = 60
 
@@ -84,6 +85,12 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    const ingestion = assessIngestion(parsedDoc.text, 'pages' in parsedDoc.raw ? (parsedDoc.raw as any).pages : []);
+    const { data: existingDocs } = await (supabase.from('documents') as any).select('id, filename, raw_text, created_at').eq('user_id', user.id).eq('filename', file.name);
+    const duplicate = (existingDocs || []).find((d: any) => normalizeForDuplicate(d.raw_text || '') === normalizeForDuplicate(parsedDoc.text));
+    if (duplicate) return NextResponse.json({ error: 'This exact contract is already in your workspace.', documentId: duplicate.id, duplicate: true, ingestion }, { status: 409 });
+    const possibleVersion = (existingDocs || []).length > 0;
 
     // Create document record
     const documentId = uuidv4()
@@ -165,6 +172,7 @@ export async function POST(request: NextRequest) {
       char_end: chunk.charEnd,
       token_count: chunk.tokenCount,
       embedding: embeddings[index],
+      metadata: { clause_title: chunk.clauseTitle, page_number: chunk.pageNumber, ingestion_warnings: ingestion.warnings },
     }))
 
     const { error: chunksError } = await (supabase.from('chunks') as any).insert(chunkRecords)
@@ -192,7 +200,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       documentId,
-      message: 'Document uploaded and processing started',
+      message: possibleVersion ? 'Document uploaded as a possible new version of an existing filename. Processing started.' : 'Document uploaded and processing started',
+      possibleVersion,
+      ingestion,
     })
   } catch (error) {
     console.error('Upload error:', error)

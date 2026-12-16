@@ -1,9 +1,25 @@
 import type { Metadata } from "next";
 
+const description =
+  "Terms for the ClauseGuard demo and per-client setup, including the not-legal-advice limitation.";
+
 export const metadata: Metadata = {
-  title: "Terms of Service",
-  description: "Terms for the ClauseGuard demo and per-client setup, including the not-legal-advice limitation.",
+  title: { absolute: "Terms of Service | ClauseGuard" },
+  description,
   alternates: { canonical: "/terms" },
+  openGraph: {
+    type: "website",
+    siteName: "ClauseGuard",
+    locale: "en_US",
+    url: "https://clause-guard-rho.vercel.app/terms",
+    title: "Terms of Service | ClauseGuard",
+    description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Terms of Service | ClauseGuard",
+    description,
+  },
 };
 
 export default function Page() {
@@ -17,7 +33,7 @@ export default function Page() {
         <h2>Not legal advice</h2>
         <p>ClauseGuard is not a law firm and does not provide legal advice. Always have qualified counsel review contracts before signing. Judgement about what a clause means for you stays with you and your counsel.</p>
         <h2>Sample limitation</h2>
-        <p>The homepage sample uses labelled sample data to demonstrate citation and refusal behaviour. It is not a warranty about any particular document or outcome.</p>
+        <p>The homepage sample is scripted, using sample data to demonstrate citation and refusal behaviour; it is not live AI output. It is not a warranty about any particular document or outcome.</p>
         <h2>Setup agreement</h2>
         <p>Scope, document handling, access and fees for a real setup are agreed in writing before work starts. Nothing on this page creates a client relationship by itself.</p>
         <h2>Contact</h2>

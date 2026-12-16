@@ -1,5 +1,6 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
+import { ANALYSIS_LIMITS } from './coverage';
 
 export interface ContractSummary {
   summary: string;
@@ -11,7 +12,7 @@ export interface ContractSummary {
 
 export async function summarizeContract(fullText: string): Promise<ContractSummary> {
   // If contract is too huge, truncate to roughly 20k chars as standard context length
-  const textContext = fullText.slice(0, 20000);
+  const textContext = fullText.slice(0, ANALYSIS_LIMITS.summaryChars);
 
   const prompt = `You are an expert contract lawyer. 
 Analyze this contract and provide a comprehensive summary with high confidence scoring.

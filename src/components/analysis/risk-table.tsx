@@ -1,25 +1,7 @@
-import { AlertCircle, AlertTriangle, Info, ShieldAlert, Lightbulb, Copy, CheckCircle2, HelpCircle, FileText, MessageSquare, Send } from "lucide-react";
+import { AlertCircle, AlertTriangle, Info, ShieldAlert, Lightbulb, Copy, CheckCircle2, FileText, MessageSquare, Send } from "lucide-react";
 import { IdentifiedRisk } from "@/lib/analysis/risk-detector";
 import { motion } from "framer-motion";
 import { useState } from "react";
-
-function ConfidenceBadge({ confidence }: { confidence: number }) {
-  const getConfidenceColor = (conf: number) => {
-    if (conf >= 85) return { bg: 'bg-[#e7f2ea]', text: 'text-[#1e7a44]', label: 'High confidence' };
-    if (conf >= 70) return { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Good confidence' };
-    if (conf >= 50) return { bg: 'bg-[#f7ecd4]', text: 'text-[#9a6206]', label: 'Review recommended' };
-    return { bg: 'bg-[#f4f2ec]', text: 'text-[#3d4450]', label: 'Low confidence' };
-  };
-  
-  const colors = getConfidenceColor(confidence);
-  
-  return (
-    <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded ${colors.bg}`} title={colors.label}>
-      <span className={`text-xs font-semibold ${colors.text}`}>{confidence}%</span>
-      <HelpCircle className={`w-3 h-3 ${colors.text}`} />
-    </div>
-  );
-}
 
 function risk_type_to_label(type: string): string {
   const labels: Record<string, string> = {
@@ -179,7 +161,7 @@ function NegotiationPanel({ negotiation }: { negotiation: any }) {
   );
 }
 
-export function RiskTable({ risks }: { risks: any[] }) {
+export function RiskTable({ risks, coverageNote }: { risks: any[]; coverageNote?: string }) {
   if (!risks || risks.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center bg-gradient-to-br from-[#e7f2ea] to-[#fdf0f2] border border-[#e7f2ea] rounded-2xl">
@@ -188,6 +170,7 @@ export function RiskTable({ risks }: { risks: any[] }) {
         </div>
         <h3 className="text-xl font-semibold text-[#171b22] mb-2">No risks flagged</h3>
         <p className="text-[#5c6470] max-w-sm">The analysis completed and flagged no risks in the sections reviewed. That is not a guarantee the contract is safe; ask the contract directly to verify a clause.</p>
+        {coverageNote && <p className="text-sm text-[#5c6470] max-w-md mt-3">{coverageNote}</p>}
       </div>
     );
   }
@@ -212,6 +195,7 @@ export function RiskTable({ risks }: { risks: any[] }) {
           <div>
             <h2 className="text-xl font-bold text-[#171b22]">Risk Assessment</h2>
             <p className="text-sm text-[#5c6470]">{risks.length} issue{risks.length > 1 ? 's' : ''} identified</p>
+            {coverageNote && <p className="text-xs text-[#8a919d] mt-1 max-w-xl">{coverageNote}</p>}
           </div>
         </div>
         
@@ -283,9 +267,6 @@ export function RiskTable({ risks }: { risks: any[] }) {
                       {risk_type_to_label(risk.risk_type)}
                     </span>
                   )}
-                  {risk.confidence !== undefined && (
-                    <ConfidenceBadge confidence={risk.confidence} />
-                  )}
                 </div>
                 
                 <p className="text-sm text-[#3d4450] mb-4 leading-relaxed">{risk.description}</p>
@@ -317,22 +298,6 @@ export function RiskTable({ risks }: { risks: any[] }) {
         ))}
       </div>
       
-      {/* Confidence Legend */}
-      <div className="flex items-center gap-6 text-xs text-[#5c6470] pt-4 border-t border-[#e2ded2]">
-        <span className="font-medium">AI Confidence:</span>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#c8102e]" />
-          <span>85-99% (High)</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-blue-500" />
-          <span>70-84% (Good)</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#9a6206]" />
-          <span>50-69% (Review)</span>
-        </div>
-      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { generateText } from 'ai';
 import { models } from '../groq';
+import { ANALYSIS_LIMITS } from './coverage';
 
 export interface IdentifiedRisk {
   severity: 'low' | 'medium' | 'high';
@@ -58,7 +59,7 @@ function categorizeRiskType(content: string): string {
 
 export async function detectRisks(chunks: any[]): Promise<IdentifiedRisk[]> {
    // Reduce text size to strictly avoid exceeding prompt lengths
-   const chunksContext = chunks.slice(0, 15).map((c, i) => `[Chunk ${i}]:\n${c.content}\n`).join('---\n');
+   const chunksContext = chunks.slice(0, ANALYSIS_LIMITS.riskChunks).map((c, i) => `[Chunk ${i}]:\n${c.content}\n`).join('---\n');
    
    const prompt = `You are a strict risk management AI with expertise in contract law.
 Review the following contract chunks. Identify any clauses that pose a significant legal or financial risk.
