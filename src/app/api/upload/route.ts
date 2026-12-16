@@ -200,8 +200,13 @@ export async function POST(request: NextRequest) {
     // [Professional Best Practice]
     // Use waitUntil to ensure the background task completes reliably 
     // without blocking the immediate response to the user.
+    // Full-coverage analysis runs in resumable background slices
+    // chained through /api/analyze/continue; this first slice only
+    // needs the origin to chain from. It is no longer squeezed into
+    // the remainder of the upload window.
+    void uploadStartedAt;
     waitUntil(
-      runAnalysisPipeline(documentId, uploadStartedAt + 55000).catch(err => {
+      runAnalysisPipeline(documentId, { origin: new URL(request.url).origin }).catch(err => {
         console.error(`Background analysis failed for ${documentId}:`, err);
       })
     );

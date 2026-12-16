@@ -37,7 +37,7 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
     <div className="max-w-6xl mx-auto pb-12">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1 text-sm font-medium text-[#5c6470] hover:text-[#c8102e] transition-colors mb-4"
+        className="inline-flex items-center gap-1 text-sm font-medium text-[#5c6470] hover:text-[#c8102e] transition-colors mb-5"
       >
         <ChevronLeft className="w-4 h-4" />
         Back to contracts
@@ -45,7 +45,7 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
 
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div className="min-w-0">
-          <h1 className="text-2xl md:text-3xl leading-[1.1] text-[#171b22] break-words" title={doc.filename}>
+          <h1 className="text-3xl md:text-4xl leading-[1.1] text-[#171b22] break-words" title={doc.filename}>
             {doc.filename}
           </h1>
           <div className="flex flex-wrap items-center gap-3 text-sm text-[#5c6470] mt-2">
@@ -68,7 +68,7 @@ export default async function ContractDetailPage({ params }: { params: Promise<{
             </span>
           </div>
         </div>
-        {analysis ? <ExportButton document={doc} analysis={analysis} /> : null}
+        {analysis && ready ? <ExportButton document={doc} analysis={analysis} /> : null}
       </div>
 
       <ContractTabs document={doc} analysis={analysis} />
